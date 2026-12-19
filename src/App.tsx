@@ -1,0 +1,2314 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { create } from 'zustand';
+import {
+  cancelTaskReminder,
+  requestNotificationPermission,
+  scheduleTaskReminder,
+  sendTestNotification,
+} from './notifications';
+import { exportFileSmart } from './exportHelper';
+import {
+  AlertTriangle,
+  BadgeCheck,
+  Check,
+  CheckSquare,
+  BookOpen,
+  Clock,
+  Pin,
+  Copy,
+  Download,
+  Flame,
+  FolderKanban,
+  GraduationCap,
+  Moon,
+  Pause,
+  Pencil,
+  Play,
+  Plus,
+  RotateCcw,
+  Search,
+  SlidersHorizontal,
+  Sparkles,
+  Star,
+  Sun,
+  Target,
+  Timer,
+  Trash2,
+  TrendingDown,
+  TrendingUp,
+  Trophy,
+  Upload,
+  Wallet,
+  X,
+} from 'lucide-react';
+import {
+  Area,
+  AreaChart,
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
+
+/* =====================================================================
+ * 1. TYPESCRIPT INTERFACES (Arsitektur Modular Skala Industri)
+ *    Cocok langsung dipindahkan ke React Native / Expo & Next.js
+ * ===================================================================== */
+type TabKey = 'today' | 'finance' | 'notes' | 'rating' | 'projects' | 'yearly';
+type NoteCategory = 'Ide' | 'Cerita' | 'Jurnal' | 'Lainnya';
+type Priority = 'Tinggi' | 'Sedang' | 'Rendah';
+type TaskCategory = 'Belajar' | 'Project' | 'Pribadi' | 'Kesehatan' | 'Kerja';
+type TxType = 'income' | 'expense';
+type ProjectStatus = 'Ide' | 'Progress' | 'Review' | 'Selesai';
+type AccentKey = 'indigo' | 'emerald' | 'coral' | 'ocean';
+
+interface Task {
+  id: string;
+  title: string;
+  category: TaskCategory;
+  priority: Priority;
+  date: string;
+  time: string;
+  note: string;
+  completionNote?: string;
+  done: boolean;
+}
+
+interface NoteItem {
+  id: string;
+  title: string;
+  category: NoteCategory;
+  content: string;
+  pinned: boolean;
+  date: string;
+}
+
+interface Habit {
+  id: string;
+  title: string;
+  icon: string;
+  streak: number;
+  lastDoneDate: string | null;
+}
+
+interface Transaction {
+  id: string;
+  type: TxType;
+  amount: number;
+  title: string;
+  category: string;
+  date: string;
+}
+
+interface SavingGoal {
+  title: string;
+  target: number;
+  current: number;
+}
+
+interface AppBrand {
+  name: string;
+  suffix: string;
+  logoMode: 'default' | 'emoji' | 'image';
+  logoEmoji: string;
+  logoImage: string; // base64 Data URL (resized kecil agar ringan di localStorage)
+}
+
+interface DailyRating {
+  id: string;
+  date: string;
+  score: number;
+  mood: string;
+  tags: string[];
+  note: string;
+}
+
+interface Project {
+  id: string;
+  title: string;
+  type: string;
+  status: ProjectStatus;
+  progress: number;
+  tags: string[];
+  year: number;
+  date: string;
+  note: string;
+}
+
+interface Milestone {
+  id: string;
+  year: number;
+  month: string;
+  title: string;
+  category: string;
+  note: string;
+}
+
+interface LifeOSData {
+  tasks: Task[];
+  notes: NoteItem[];
+  habits: Habit[];
+  transactions: Transaction[];
+  monthlyBudget: number;
+  savingGoal: SavingGoal;
+  ratings: DailyRating[];
+  projects: Project[];
+  milestones: Milestone[];
+  yearlyNotes: Record<number, string>;
+  accent: AccentKey;
+  brand: AppBrand;
+}
+
+/* =====================================================================
+ * 2. KONSTANTA, UTILITAS & SAFE STORAGE
+ * ===================================================================== */
+const STORAGE_KEY = 'lifeos_26_modern_ts_v1';
+const PIE_COLORS = ['#6366F1', '#F43F5E', '#F59E0B', '#10B981', '#38BDF8', '#A855F7'];
+
+const ACCENTS: Record<AccentKey, { label: string; grad: string; solid: string; soft: string; text: string }> = {
+  indigo: {
+    label: 'Indigo Violet',
+    grad: 'from-indigo-600 via-violet-600 to-pink-500',
+    solid: 'bg-indigo-600',
+    soft: 'bg-indigo-500/15',
+    text: 'text-indigo-500',
+  },
+  emerald: {
+    label: 'Emerald Cyber',
+    grad: 'from-emerald-600 via-teal-500 to-cyan-500',
+    solid: 'bg-emerald-600',
+    soft: 'bg-emerald-500/15',
+    text: 'text-emerald-500',
+  },
+  coral: {
+    label: 'Sunset Coral',
+    grad: 'from-rose-600 via-orange-500 to-amber-500',
+    solid: 'bg-rose-600',
+    soft: 'bg-rose-500/15',
+    text: 'text-rose-500',
+  },
+  ocean: {
+    label: 'Ocean Cyan',
+    grad: 'from-blue-600 via-sky-500 to-indigo-500',
+    solid: 'bg-sky-600',
+    soft: 'bg-sky-500/15',
+    text: 'text-sky-500',
+  },
+};
+
+function getTodayISO(offsetDays = 0): string {
+  const d = new Date();
+  d.setDate(d.getDate() + offsetDays);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function getCurrentYear(): number {
+  return new Date().getFullYear();
+}
+
+function uid(prefix: string): string {
+  return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function formatRupiah(amount: number): string {
+  const num = Number(amount) || 0;
+  const formatted = new Intl.NumberFormat('id-ID', {
+    style: 'currency',
+    currency: 'IDR',
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
+  }).format(Math.abs(num));
+  return num < 0 ? `-${formatted}` : formatted;
+}
+
+function formatShortDate(iso: string): string {
+  if (!iso) return '-';
+  const parts = iso.split('-');
+  if (parts.length !== 3) return iso;
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  const idx = Math.max(0, Math.min(11, Number(parts[1]) - 1));
+  return `${Number(parts[2])} ${months[idx]} ${parts[0]}`;
+}
+
+function getScoreLabel(score: number): string {
+  if (score >= 9) return 'Luar biasa! Peak Mode 🔥';
+  if (score >= 7) return 'Solid & Produktif 💪';
+  if (score >= 5) return 'Lumayan stabil 🙂';
+  if (score >= 3) return 'Agak berat hari ini 😕';
+  return 'Butuh istirahat penuh 😴';
+}
+
+function playChime() {
+  try {
+    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(660, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.18);
+    gain.gain.setValueAtTime(0.12, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.45);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.45);
+  } catch {
+    // Silent fallback if audio blocked
+  }
+}
+
+function copyTextFallback(text: string): boolean {
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+function createSeedData(): LifeOSData {
+  const today = getTodayISO(0);
+  const yesterday = getTodayISO(-1);
+  const yr = getCurrentYear();
+  const ym = `${yr}-${String(new Date().getMonth() + 1).padStart(2, '0')}`;
+  return {
+    accent: 'indigo',
+    brand: {
+      name: 'LifeOS',
+      suffix: 'Max',
+      logoMode: 'default',
+      logoEmoji: '🚀',
+      logoImage: '',
+    },
+    monthlyBudget: 2500000,
+    savingGoal: {
+      title: 'Dana Darurat & Upgrade Gadget',
+      target: 15000000,
+      current: 6800000,
+    },
+    habits: [
+      { id: uid('h'), title: 'Minum 2L Air', icon: '💧', streak: 5, lastDoneDate: today },
+      { id: uid('h'), title: 'Coding 1 Jam', icon: '💻', streak: 4, lastDoneDate: yesterday },
+      { id: uid('h'), title: 'Baca 15 Menit', icon: '📚', streak: 3, lastDoneDate: yesterday },
+      { id: uid('h'), title: 'Olahraga Ringan', icon: '🏃', streak: 2, lastDoneDate: null },
+    ],
+    notes: [
+      {
+        id: uid('n'),
+        title: 'Ide Fitur & Proyek Berikutnya',
+        category: 'Ide',
+        content: 'Catat semua ide kreatif di sini agar tidak hilang saat tiba-tiba terpikir.',
+        pinned: true,
+        date: today,
+      },
+      {
+        id: uid('n'),
+        title: 'Cerita Singkat Hari Ini',
+        category: 'Cerita',
+        content: 'Berhasil merakit dan memasang aplikasi sendiri di HP Android!',
+        pinned: false,
+        date: today,
+      },
+    ],
+    tasks: [
+      {
+        id: uid('t'),
+        title: 'Pahami arsitektur React + TypeScript + Zustand',
+        category: 'Belajar',
+        priority: 'Tinggi',
+        date: today,
+        time: '09:00',
+        note: 'Konsep yang sama langsung dipakai di React Native (Expo) untuk iOS & Android.',
+        done: true,
+      },
+      {
+        id: uid('t'),
+        title: 'Rancang fitur analitik keuangan & budget bulanan',
+        category: 'Project',
+        priority: 'Tinggi',
+        date: today,
+        time: '14:00',
+        note: 'Gunakan komponen grafik responsif dari Recharts.',
+        done: false,
+      },
+      {
+        id: uid('t'),
+        title: 'Olahraga ringan 30 menit sore ini',
+        category: 'Kesehatan',
+        priority: 'Sedang',
+        date: today,
+        time: '17:00',
+        note: 'Jaga konsistensi energi harian.',
+        done: false,
+      },
+      {
+        id: uid('t'),
+        title: 'Evaluasi pengeluaran harian sebelum tidur',
+        category: 'Pribadi',
+        priority: 'Rendah',
+        date: today,
+        time: '21:00',
+        note: '',
+        done: false,
+      },
+    ],
+    transactions: [
+      { id: uid('f'), type: 'income', amount: 4500000, title: 'Gaji / Uang Saku Bulanan', category: 'Gaji', date: `${ym}-01` },
+      { id: uid('f'), type: 'income', amount: 1500000, title: 'Freelance Aplikasi Mobile', category: 'Freelance', date: `${ym}-10` },
+      { id: uid('f'), type: 'expense', amount: 650000, title: 'Makan & Kopi Mingguan', category: 'Makan', date: `${ym}-05` },
+      { id: uid('f'), type: 'expense', amount: 240000, title: 'Bensin & Transport', category: 'Transport', date: `${ym}-08` },
+      { id: uid('f'), type: 'expense', amount: 600000, title: 'Tabungan / Investasi Rutin', category: 'Investasi', date: `${ym}-12` },
+      { id: uid('f'), type: 'expense', amount: 190000, title: 'Langganan Cloud & Musik', category: 'Hiburan', date: today },
+    ],
+    ratings: [
+      { id: uid('r'), date: getTodayISO(-4), score: 7, mood: 'Fokus', tags: ['Coding', 'Belajar'], note: 'Mulai nyaman dengan TypeScript.' },
+      { id: uid('r'), date: getTodayISO(-3), score: 8, mood: 'Produktif', tags: ['Deep Work', 'Olahraga'], note: 'Target harian tercapai semua.' },
+      { id: uid('r'), date: getTodayISO(-2), score: 6, mood: 'Lelah', tags: ['Istirahat'], note: 'Istirahat cukup agar besok segar.' },
+      { id: uid('r'), date: getTodayISO(-1), score: 9, mood: 'Bahagia', tags: ['Coding', 'Nongkrong'], note: 'Demo aplikasi berjalan mulus!' },
+      { id: uid('r'), date: today, score: 8, mood: 'Produktif', tags: ['Coding', 'Belajar'], note: 'Upgrade LifeOS ke versi maksimal!' },
+    ],
+    projects: [
+      {
+        id: uid('p'),
+        title: 'LifeOS Max — Modern Stack (TS + Zustand)',
+        type: 'Coding',
+        status: 'Progress',
+        progress: 92,
+        tags: ['React', 'TypeScript', 'Zustand', 'Recharts'],
+        year: yr,
+        date: today,
+        note: 'Arsitektur lintas-platform dengan Habit, Focus Timer, Budget, Export/Import & Annual Review.',
+      },
+      {
+        id: uid('p'),
+        title: 'Desain Sistem UI Bento Mobile',
+        type: 'Desain',
+        status: 'Selesai',
+        progress: 100,
+        tags: ['UI/UX', 'Tailwind', 'Design Token'],
+        year: yr,
+        date: `${ym}-04`,
+        note: 'Mendukung tema gelap/terang + 4 pilihan warna aksen modern.',
+      },
+      {
+        id: uid('p'),
+        title: 'Produk Digital Template Keuangan',
+        type: 'Bisnis',
+        status: 'Ide',
+        progress: 30,
+        tags: ['Research', 'Monetisasi'],
+        year: yr,
+        date: `${ym}-09`,
+        note: 'Riset kebutuhan mahasiswa & pekerja muda.',
+      },
+    ],
+    milestones: [
+      { id: uid('m'), year: yr, month: 'Jan', title: 'Disiplin mencatat tugas & cashflow tiap hari', category: 'Keuangan', note: 'Kebiasaan kecil berdampak besar.' },
+      { id: uid('m'), year: yr, month: 'Jun', title: 'Menyelesaikan 2 project portofolio modern', category: 'Karir', note: 'Meningkatkan jam terbang fullstack.' },
+      { id: uid('m'), year: yr, month: 'Des', title: 'Menguasai fondasi React, TypeScript & Zustand', category: 'Skill', note: 'Siap membangun aplikasi Android/iOS dengan Expo!' },
+    ],
+    yearlyNotes: {
+      [yr]: 'Tahun ini fokus membangun fondasi engineering modern (React, TypeScript, State Management), konsisten finansial, dan mendokumentasikan semua karya.',
+    },
+  };
+}
+
+function loadPersistedData(): LifeOSData {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<LifeOSData>;
+      const seed = createSeedData();
+      if (parsed && Array.isArray(parsed.tasks) && Array.isArray(parsed.transactions)) {
+        return {
+          tasks: parsed.tasks,
+          notes: Array.isArray(parsed.notes) ? parsed.notes : seed.notes,
+          habits: Array.isArray(parsed.habits) ? parsed.habits : seed.habits,
+          transactions: parsed.transactions,
+          monthlyBudget: typeof parsed.monthlyBudget === 'number' ? parsed.monthlyBudget : seed.monthlyBudget,
+          savingGoal: parsed.savingGoal || seed.savingGoal,
+          ratings: parsed.ratings || [],
+          projects: parsed.projects || [],
+          milestones: parsed.milestones || [],
+          yearlyNotes: parsed.yearlyNotes || {},
+          accent: parsed.accent && ACCENTS[parsed.accent] ? parsed.accent : 'indigo',
+          brand: parsed.brand && typeof parsed.brand.name === 'string'
+            ? {
+                name: parsed.brand.name,
+                suffix: typeof parsed.brand.suffix === 'string' ? parsed.brand.suffix : '',
+                logoMode: parsed.brand.logoMode || 'default',
+                logoEmoji: parsed.brand.logoEmoji || '🚀',
+                logoImage: parsed.brand.logoImage || '',
+              }
+            : seed.brand,
+        };
+      }
+    }
+  } catch {
+    // Fallback aman
+  }
+  return createSeedData();
+}
+
+function savePersistedData(data: LifeOSData): void {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+/* =====================================================================
+ * 3. ZUSTAND STORE (Global State + Actions)
+ * ===================================================================== */
+interface LifeOSStore extends LifeOSData {
+  setAccent: (accent: AccentKey) => void;
+  setBrand: (brand: Partial<AppBrand>) => void;
+  toggleTask: (id: string) => void;
+  upsertTask: (task: Omit<Task, 'id' | 'done'>, editId?: string) => void;
+  deleteTask: (id: string) => void;
+  completeTaskWithNote: (id: string, completionNote: string) => void;
+  upsertNote: (note: Omit<NoteItem, 'id' | 'date'>, editId?: string) => void;
+  togglePinNote: (id: string) => void;
+  deleteNote: (id: string) => void;
+  toggleHabit: (id: string) => void;
+  addHabit: (title: string, icon: string) => void;
+  deleteHabit: (id: string) => void;
+  addTransaction: (tx: Omit<Transaction, 'id'>) => void;
+  deleteTransaction: (id: string) => void;
+  setMonthlyBudget: (amount: number) => void;
+  updateSavingGoal: (goal: SavingGoal) => void;
+  topUpSavingGoal: (delta: number) => void;
+  upsertRating: (rating: Omit<DailyRating, 'id'>) => void;
+  deleteRating: (id: string) => void;
+  upsertProject: (project: Omit<Project, 'id' | 'date'>, editId?: string) => void;
+  bumpProject: (id: string) => void;
+  deleteProject: (id: string) => void;
+  addMilestone: (ms: Omit<Milestone, 'id'>) => void;
+  deleteMilestone: (id: string) => void;
+  setYearlyNote: (year: number, note: string) => void;
+  importData: (data: LifeOSData) => void;
+  resetDemo: () => void;
+  clearAll: () => void;
+}
+
+const initialData = loadPersistedData();
+
+const extractData = (s: LifeOSStore): LifeOSData => ({
+  tasks: s.tasks,
+  notes: s.notes,
+  habits: s.habits,
+  transactions: s.transactions,
+  monthlyBudget: s.monthlyBudget,
+  savingGoal: s.savingGoal,
+  ratings: s.ratings,
+  projects: s.projects,
+  milestones: s.milestones,
+  yearlyNotes: s.yearlyNotes,
+  accent: s.accent,
+  brand: s.brand,
+});
+
+const useLifeOSStore = create<LifeOSStore>((set) => ({
+  ...initialData,
+
+  setAccent: (accent) =>
+    set((s) => {
+      const next = { ...s, accent };
+      savePersistedData(extractData(next));
+      return next;
+    }),
+
+  setBrand: (partial) =>
+    set((s) => {
+      const next = { ...s, brand: { ...s.brand, ...partial } };
+      savePersistedData(extractData(next));
+      return next;
+    }),
+
+  toggleTask: (id) =>
+    set((s) => {
+      const tasks = s.tasks.map((t) => (t.id === id ? { ...t, done: !t.done } : t));
+      const updated = tasks.find((t) => t.id === id);
+      if (updated) {
+        if (updated.done) void cancelTaskReminder(updated.id);
+        else void scheduleTaskReminder(updated);
+      }
+      const next = { ...s, tasks };
+      savePersistedData(extractData(next));
+      return next;
+    }),
+
+  upsertTask: (payload, editId) =>
+    set((s) => {
+      const newId = editId || uid('t');
+      const tasks = editId
+        ? s.tasks.map((t) => (t.id === editId ? { ...t, ...payload } : t))
+        : [{ id: newId, ...payload, done: false }, ...s.tasks];
+      const saved = tasks.find((t) => t.id === newId);
+      if (saved) void scheduleTaskReminder(saved);
+      const next = { ...s, tasks };
+      savePersistedData(extractData(next));
+      return next;
+    }),
+
+  deleteTask: (id) =>
+    set((s) => {
+      void cancelTaskReminder(id);
+      const next = { ...s, tasks: s.tasks.filter((t) => t.id !== id) };
+      savePersistedData(extractData(next));
+      return next;
+    }),
+
+  completeTaskWithNote: (id, completionNote) =>
+    set((s) => {
+      const tasks = s.tasks.map((t) =>
+        t.id === id ? { ...t, done: true, completionNote: completionNote.trim() } : t
+      );
+      void cancelTaskReminder(id);
+      const next = { ...s, tasks };
+      savePersistedData(extractData(next));
+      return next;
+    }),
+
+  upsertNote: (payload, editId) =>
+    set((s) => {
+      const notes = editId
+        ? s.notes.map((n) => (n.id === editId ? { ...n, ...payload, date: getTodayISO() } : n))
+        : [{ id: uid('n'), ...payload, date: getTodayISO() }, ...s.notes];
+      const next = { ...s, notes };
+      savePersistedData(extractData(next));
+      return next;
+    }),
+
+  togglePinNote: (id) =>
+    set((s) => {
+      const notes = s.notes.map((n) => (n.id === id ? { ...n, pinned: !n.pinned } : n));
+      const next = { ...s, notes };
+      savePersistedData(extractData(next));
+      return next;
+    }),
+
+  deleteNote: (id) =>
+    set((s) => {
+      const next = { ...s, notes: s.notes.filter((n) => n.id !== id) };
+      savePersistedData(extractData(next));
+      return next;
+    }),
+
+  toggleHabit: (id) =>
+    set((s) => {
+      const today = getTodayISO();
+      const habits = s.habits.map((h) => {
+        if (h.id !== id) return h;
+        const doneToday = h.lastDoneDate === today;
+        return doneToday
+          ? { ...h, lastDoneDate: null, streak: Math.max(0, h.streak - 1) }
+          : { ...h, lastDoneDate: today, streak: h.streak + 1 };
+      });
+      const next = { ...s, habits };
+      savePersistedData(extractData(next));
+      return next;
+    }),
+
+  addHabit: (title, icon) =>
+    set((s) => {
+      const next = { ...s, habits: [...s.habits, { id: uid('h'), title, icon: icon || '✨', streak: 0, lastDoneDate: null }] };
+      savePersistedData(extractData(next));
+      return next;
+    }),
+
+  deleteHabit: (id) =>
+    set((s) => {
+      const next = { ...s, habits: s.habits.filter((h) => h.id !== id) };
+      savePersistedData(extractData(next));
+      return next;
+    }),
+
+  addTransaction: (payload) =>
+    set((s) => {
+      const next = { ...s, transactions: [{ id: uid('f'), ...payload }, ...s.transactions] };
+      savePersistedData(extractData(next));
+      return next;
+    }),
+
+  deleteTransaction: (id) =>
+    set((s) => {
+      const next = { ...s, transactions: s.transactions.filter((t) => t.id !== id) };
+      savePersistedData(extractData(next));
+      return next;
+    }),
+
+  setMonthlyBudget: (amount) =>
+    set((s) => {
+      const next = { ...s, monthlyBudget: Math.max(0, amount) };
+      savePersistedData(extractData(next));
+      return next;
+    }),
+
+  updateSavingGoal: (goal) =>
+    set((s) => {
+      const next = { ...s, savingGoal: goal };
+      savePersistedData(extractData(next));
+      return next;
+    }),
+
+  topUpSavingGoal: (delta) =>
+    set((s) => {
+      const next = { ...s, savingGoal: { ...s.savingGoal, current: Math.max(0, s.savingGoal.current + delta) } };
+      savePersistedData(extractData(next));
+      return next;
+    }),
+
+  upsertRating: (payload) =>
+    set((s) => {
+      const exists = s.ratings.some((r) => r.date === payload.date);
+      const ratings = exists
+        ? s.ratings.map((r) => (r.date === payload.date ? { ...r, ...payload } : r))
+        : [...s.ratings, { id: uid('r'), ...payload }];
+      const next = { ...s, ratings };
+      savePersistedData(extractData(next));
+      return next;
+    }),
+
+  deleteRating: (id) =>
+    set((s) => {
+      const next = { ...s, ratings: s.ratings.filter((r) => r.id !== id) };
+      savePersistedData(extractData(next));
+      return next;
+    }),
+
+  upsertProject: (payload, editId) =>
+    set((s) => {
+      const status: ProjectStatus = payload.progress >= 100 ? 'Selesai' : payload.status;
+      const projects = editId
+        ? s.projects.map((p) => (p.id === editId ? { ...p, ...payload, status } : p))
+        : [{ id: uid('p'), ...payload, status, date: getTodayISO() }, ...s.projects];
+      const next = { ...s, projects };
+      savePersistedData(extractData(next));
+      return next;
+    }),
+
+  bumpProject: (id) =>
+    set((s) => {
+      const projects = s.projects.map((p) => {
+        if (p.id !== id) return p;
+        const progress = Math.min(100, p.progress + 10);
+        const status: ProjectStatus = progress >= 100 ? 'Selesai' : p.status === 'Ide' ? 'Progress' : p.status;
+        return { ...p, progress, status };
+      });
+      const next = { ...s, projects };
+      savePersistedData(extractData(next));
+      return next;
+    }),
+
+  deleteProject: (id) =>
+    set((s) => {
+      const next = { ...s, projects: s.projects.filter((p) => p.id !== id) };
+      savePersistedData(extractData(next));
+      return next;
+    }),
+
+  addMilestone: (payload) =>
+    set((s) => {
+      const next = { ...s, milestones: [{ id: uid('m'), ...payload }, ...s.milestones] };
+      savePersistedData(extractData(next));
+      return next;
+    }),
+
+  deleteMilestone: (id) =>
+    set((s) => {
+      const next = { ...s, milestones: s.milestones.filter((m) => m.id !== id) };
+      savePersistedData(extractData(next));
+      return next;
+    }),
+
+  setYearlyNote: (year, note) =>
+    set((s) => {
+      const next = { ...s, yearlyNotes: { ...s.yearlyNotes, [year]: note } };
+      savePersistedData(extractData(next));
+      return next;
+    }),
+
+  importData: (data) =>
+    set(() => {
+      savePersistedData(data);
+      return data;
+    }),
+
+  resetDemo: () =>
+    set(() => {
+      const seed = createSeedData();
+      savePersistedData(seed);
+      return seed;
+    }),
+
+  clearAll: () =>
+    set((s) => {
+      const empty: LifeOSData = {
+        tasks: [],
+        notes: [],
+        habits: [],
+        transactions: [],
+        monthlyBudget: 0,
+        savingGoal: { title: 'Target Tabungan Baru', target: 5000000, current: 0 },
+        ratings: [],
+        projects: [],
+        milestones: [],
+        yearlyNotes: {},
+        accent: s.accent,
+        brand: s.brand,
+      };
+      savePersistedData(empty);
+      return empty;
+    }),
+}));
+
+/* =====================================================================
+ * 4. KOMPONEN UTAMA APLIKASI
+ * ===================================================================== */
+export default function App() {
+  const store = useLifeOSStore();
+  const accentTheme = ACCENTS[store.accent] || ACCENTS.indigo;
+  const [dark, setDark] = useState(true);
+  const [activeTab, setActiveTab] = useState<TabKey>('today');
+  const [toast, setToast] = useState<{ msg: string; kind: 'ok' | 'info' } | null>(null);
+
+  // Filter lokal per halaman
+  const [taskFilter, setTaskFilter] = useState<'all' | 'active' | 'done'>('all');
+  const [taskCat, setTaskCat] = useState<string>('Semua');
+  const [taskQuery, setTaskQuery] = useState('');
+  const [finFilter, setFinFilter] = useState<'all' | TxType>('all');
+  const [projFilter, setProjFilter] = useState<'all' | ProjectStatus>('all');
+  const [projQuery, setProjQuery] = useState('');
+  const [noteFilter, setNoteFilter] = useState<'all' | NoteCategory>('all');
+  const [noteQuery, setNoteQuery] = useState('');
+  const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
+  const [completingTaskId, setCompletingTaskId] = useState<string | null>(null);
+  const [selectedYear, setSelectedYear] = useState<number>(getCurrentYear());
+  const [showTimer, setShowTimer] = useState(false);
+
+  // Focus Timer (Pomodoro) state
+  const [timerMode, setTimerMode] = useState<25 | 5 | 15>(25);
+  const [secondsLeft, setSecondsLeft] = useState(25 * 60);
+  const [timerRunning, setTimerRunning] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const logoInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Modal Sheet
+  const [modal, setModal] = useState<null | 'task' | 'completeTask' | 'note' | 'habit' | 'tx' | 'budget' | 'project' | 'milestone' | 'guide' | 'settings'>(null);
+  const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
+  const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
+
+  // Form rating inline
+  const todayISO = getTodayISO();
+  const todayRating = store.ratings.find((r) => r.date === todayISO);
+  const [ratingScore, setRatingScore] = useState(todayRating ? todayRating.score : 8);
+  const [ratingMood, setRatingMood] = useState(todayRating ? todayRating.mood : 'Produktif');
+  const [ratingTags, setRatingTags] = useState<string[]>(todayRating ? todayRating.tags : ['Coding', 'Belajar']);
+  const [ratingDate, setRatingDate] = useState(todayISO);
+  const [ratingNote, setRatingNote] = useState(todayRating ? todayRating.note : '');
+
+  // Yearly note draft
+  const [noteDraft, setNoteDraft] = useState(store.yearlyNotes[selectedYear] || '');
+
+  // Sinkronkan judul tab browser dengan nama kustom user
+  useEffect(() => {
+    const fullTitle = `${store.brand.name || 'LifeOS'}${store.brand.suffix ? ` ${store.brand.suffix}` : ''}`.trim();
+    document.title = fullTitle;
+  }, [store.brand.name, store.brand.suffix]);
+
+  const handleUploadLogo = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      notify('Pilih file gambar (PNG / JPG / WebP).', 'info');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          // Resize otomatis ke 160x160 agar super ringan di localStorage & HP lama
+          const canvas = document.createElement('canvas');
+          const size = 160;
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            const minSide = Math.min(img.width, img.height);
+            const sx = (img.width - minSide) / 2;
+            const sy = (img.height - minSide) / 2;
+            ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+            store.setBrand({ logoMode: 'image', logoImage: canvas.toDataURL('image/png', 0.9) });
+            notify('Logo berhasil diperbarui! ✨');
+          }
+        } catch {
+          notify('Gagal memproses gambar logo.', 'info');
+        }
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
+  const notify = (msg: string, kind: 'ok' | 'info' = 'ok') => {
+    setToast({ msg, kind });
+    setTimeout(() => setToast(null), 2400);
+  };
+
+  // Pomodoro effect dengan cleanup aman
+  useEffect(() => {
+    if (!timerRunning) return;
+    const id = window.setInterval(() => {
+      setSecondsLeft((prev) => {
+        if (prev <= 1) {
+          setTimerRunning(false);
+          playChime();
+          notify('Sesi Fokus selesai! Istirahat sebentar 🎉');
+          return timerMode * 60;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [timerRunning, timerMode]);
+
+  const switchTimerMode = (mins: 25 | 5 | 15) => {
+    setTimerRunning(false);
+    setTimerMode(mins);
+    setSecondsLeft(mins * 60);
+  };
+
+  const timerText = `${String(Math.floor(secondsLeft / 60)).padStart(2, '0')}:${String(secondsLeft % 60).padStart(2, '0')}`;
+
+  // Streak & Gamifikasi
+  const gamification = useMemo(() => {
+    const doneTasks = store.tasks.filter((t) => t.done).length;
+    const doneProjects = store.projects.filter((p) => p.status === 'Selesai').length;
+    const habitsDoneToday = store.habits.filter((h) => h.lastDoneDate === todayISO).length;
+    const xp =
+      doneTasks * 25 +
+      store.ratings.length * 20 +
+      doneProjects * 100 +
+      store.milestones.length * 50 +
+      store.transactions.length * 5 +
+      habitsDoneToday * 15;
+
+    // Hitung streak rating berturut-turut
+    const dateSet = new Set(store.ratings.map((r) => r.date));
+    let streak = 0;
+    for (let i = 0; i < 60; i++) {
+      if (dateSet.has(getTodayISO(-i))) streak++;
+      else if (i === 0) continue;
+      else break;
+    }
+    return { xp, level: Math.floor(xp / 200) + 1, xpInLevel: xp % 200, streak };
+  }, [store.tasks, store.ratings, store.projects, store.milestones, store.transactions, store.habits, todayISO]);
+
+  // Agregat Keuangan
+  const financeStats = useMemo(() => {
+    const ym = todayISO.slice(0, 7);
+    const income = store.transactions.filter((t) => t.type === 'income').reduce((a, b) => a + b.amount, 0);
+    const expense = store.transactions.filter((t) => t.type === 'expense').reduce((a, b) => a + b.amount, 0);
+    const monthExpense = store.transactions
+      .filter((t) => t.type === 'expense' && t.date.startsWith(ym))
+      .reduce((a, b) => a + b.amount, 0);
+    const balance = income - expense;
+    const savingRate = income > 0 ? Math.max(0, Math.round((balance / income) * 100)) : 0;
+    const budgetPct = store.monthlyBudget > 0 ? Math.round((monthExpense / store.monthlyBudget) * 100) : 0;
+    const catMap: Record<string, number> = {};
+    store.transactions.filter((t) => t.type === 'expense').forEach((t) => {
+      catMap[t.category] = (catMap[t.category] || 0) + t.amount;
+    });
+    const pieData = Object.entries(catMap)
+      .map(([name, value]) => ({ name, value }))
+      .sort((a, b) => b.value - a.value);
+    const topCategory = pieData[0]?.name || '-';
+    return { income, expense, monthExpense, balance, savingRate, budgetPct, pieData, topCategory };
+  }, [store.transactions, store.monthlyBudget, todayISO]);
+
+  // Agregat Tahunan & Smart Insight
+  const yearOptions = useMemo(() => {
+    const s = new Set<number>([getCurrentYear() - 1, getCurrentYear(), getCurrentYear() + 1]);
+    store.projects.forEach((p) => s.add(p.year));
+    store.milestones.forEach((m) => s.add(m.year));
+    return Array.from(s).sort((a, b) => a - b);
+  }, [store.projects, store.milestones]);
+
+  const yearlyStats = useMemo(() => {
+    const yrStr = String(selectedYear);
+    const tasksDone = store.tasks.filter((t) => t.done && t.date.startsWith(yrStr)).length;
+    const projCount = store.projects.filter((p) => p.year === selectedYear).length;
+    const yrRatings = store.ratings.filter((r) => r.date.startsWith(yrStr));
+    const avgRating = yrRatings.length
+      ? (yrRatings.reduce((a, b) => a + b.score, 0) / yrRatings.length).toFixed(1)
+      : '—';
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+    const monthly = months.map((m) => ({ month: m, masuk: 0, keluar: 0 }));
+    let totalIn = 0;
+    let totalOut = 0;
+    store.transactions.forEach((t) => {
+      if (t.date.startsWith(yrStr)) {
+        const idx = Number(t.date.split('-')[1]) - 1;
+        if (idx >= 0 && idx < 12) {
+          if (t.type === 'income') { monthly[idx].masuk += t.amount; totalIn += t.amount; }
+          else { monthly[idx].keluar += t.amount; totalOut += t.amount; }
+        }
+      }
+    });
+    const bestMonthObj = [...monthly].sort((a, b) => (b.masuk - b.keluar) - (a.masuk - a.keluar))[0];
+    const insight = totalIn > 0 || totalOut > 0
+      ? `Bulan cashflow terbaik ${selectedYear}: ${bestMonthObj.month} (surplus ${formatRupiah(bestMonthObj.masuk - bestMonthObj.keluar)}). Pengeluaran terbesar: ${financeStats.topCategory}.`
+      : `Mulai catat transaksi di tahun ${selectedYear} agar insight otomatis muncul.`;
+    return { tasksDone, projCount, avgRating, totalIn, totalOut, netCash: totalIn - totalOut, monthly, insight };
+  }, [selectedYear, store.tasks, store.projects, store.ratings, store.transactions, financeStats.topCategory]);
+
+  // Tema warna dinamis
+  const bgShell = dark ? 'bg-[#09090B] text-slate-100' : 'bg-slate-100 text-slate-900';
+  const appFrame = dark ? 'bg-[#0E0E14] border-white/10' : 'bg-white border-slate-200';
+  const cardCls = dark ? 'bg-[#171722] border-white/10' : 'bg-white border-slate-200/80 shadow-sm';
+  const mutedCls = dark ? 'text-slate-400' : 'text-slate-500';
+  const inputCls = dark
+    ? 'bg-white/5 border-white/10 text-slate-100 placeholder:text-slate-500'
+    : 'bg-slate-100 border-slate-200 text-slate-900 placeholder:text-slate-400';
+
+  const dateLabel = new Date().toLocaleDateString('id-ID', {
+    weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
+  });
+
+  const handleOpenFab = () => {
+    if (activeTab === 'today') { setEditingTaskId(null); setModal('task'); }
+    else if (activeTab === 'finance') setModal('tx');
+    else if (activeTab === 'notes') { setEditingNoteId(null); setModal('note'); }
+    else if (activeTab === 'projects') { setEditingProjectId(null); setModal('project'); }
+    else if (activeTab === 'yearly') setModal('milestone');
+  };
+
+  const downloadBlob = (content: string, filename: string, mime: string) => {
+    try {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const handleExportJSON = async () => {
+    const res = await exportFileSmart(
+      JSON.stringify(extractData(store), null, 2),
+      `nilote-max-backup-${todayISO}.json`,
+      'application/json'
+    );
+    if (res === 'shared') notify('Pilih lokasi simpan / bagikan backup!');
+    else if (res === 'downloaded') notify('Backup JSON berhasil diunduh!');
+    else notify('Gagal mengekspor JSON.', 'info');
+  };
+
+  const handleExportCSV = async () => {
+    const header = 'Tanggal,Tipe,Kategori,Judul,Nominal\n';
+    const rows = store.transactions
+      .map((t) => `${t.date},${t.type},${t.category},"${t.title.replace(/"/g, '""')}",${t.amount}`)
+      .join('\n');
+    const res = await exportFileSmart(
+      header + rows,
+      `nilote-keuangan-${todayISO}.csv`,
+      'text/csv;charset=utf-8;'
+    );
+    if (res === 'shared') notify('Pilih lokasi simpan / bagikan CSV!');
+    else if (res === 'downloaded') notify('CSV Keuangan berhasil diunduh!');
+    else notify('Gagal mengekspor CSV.', 'info');
+  };
+
+  const handleImportJSON = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result)) as Partial<LifeOSData>;
+        if (!Array.isArray(parsed.tasks) || !Array.isArray(parsed.transactions)) {
+          notify('Format file backup tidak valid.', 'info');
+          return;
+        }
+        const seed = createSeedData();
+        store.importData({
+          tasks: parsed.tasks,
+          notes: Array.isArray(parsed.notes) ? parsed.notes : store.notes,
+          habits: Array.isArray(parsed.habits) ? parsed.habits : seed.habits,
+          transactions: parsed.transactions,
+          monthlyBudget: typeof parsed.monthlyBudget === 'number' ? parsed.monthlyBudget : seed.monthlyBudget,
+          savingGoal: parsed.savingGoal || seed.savingGoal,
+          ratings: parsed.ratings || [],
+          projects: parsed.projects || [],
+          milestones: parsed.milestones || [],
+          yearlyNotes: parsed.yearlyNotes || {},
+          accent: parsed.accent && ACCENTS[parsed.accent] ? parsed.accent : store.accent,
+          brand: parsed.brand && typeof parsed.brand.name === 'string'
+            ? {
+                name: parsed.brand.name,
+                suffix: typeof parsed.brand.suffix === 'string' ? parsed.brand.suffix : '',
+                logoMode: parsed.brand.logoMode || 'default',
+                logoEmoji: parsed.brand.logoEmoji || '🚀',
+                logoImage: parsed.brand.logoImage || '',
+              }
+            : store.brand,
+        });
+        setModal(null);
+        notify('Data backup berhasil dipulihkan! 🎉');
+      } catch {
+        notify('File JSON rusak atau tidak terbaca.', 'info');
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  };
+
+  const handleCopyAnnualReport = () => {
+    const msList = store.milestones
+      .filter((m) => m.year === selectedYear)
+      .map((m) => `- [${m.month}] **${m.title}** (${m.category})`)
+      .join('\n');
+    const report = `# Laporan Tahunan LifeOS — ${selectedYear}\n\n- Tugas Selesai: ${yearlyStats.tasksDone}\n- Project Tercatat: ${yearlyStats.projCount}\n- Rata-rata Rating: ${yearlyStats.avgRating}/10\n- Pemasukan: ${formatRupiah(yearlyStats.totalIn)}\n- Pengeluaran: ${formatRupiah(yearlyStats.totalOut)}\n- Net Cashflow: ${formatRupiah(yearlyStats.netCash)}\n\n## Milestone ${selectedYear}\n${msList || '- Belum ada milestone'}\n\n## Catatan Utama\n${store.yearlyNotes[selectedYear] || '-'}`;
+    const ok = copyTextFallback(report);
+    notify(ok ? `Laporan ${selectedYear} disalin ke clipboard!` : 'Gagal menyalin laporan.', ok ? 'ok' : 'info');
+  };
+
+  const filteredTasks = store.tasks
+    .filter((t) => {
+      if (taskFilter === 'active' && t.done) return false;
+      if (taskFilter === 'done' && !t.done) return false;
+      if (taskCat !== 'Semua' && t.category !== taskCat) return false;
+      if (taskQuery.trim()) {
+        const q = taskQuery.toLowerCase();
+        return t.title.toLowerCase().includes(q) || t.note.toLowerCase().includes(q);
+      }
+      return true;
+    })
+    .sort((a, b) => Number(a.done) - Number(b.done));
+
+  const doneCount = store.tasks.filter((t) => t.done).length;
+  const donePct = store.tasks.length ? Math.round((doneCount / store.tasks.length) * 100) : 0;
+
+  const avgRatingAll = store.ratings.length
+    ? (store.ratings.reduce((a, b) => a + b.score, 0) / store.ratings.length).toFixed(1)
+    : '—';
+
+  const ratingChartData = [...store.ratings]
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .slice(-7)
+    .map((r) => ({ tgl: formatShortDate(r.date).slice(0, 6), skor: r.score }));
+
+  const filteredTx = store.transactions
+    .filter((t) => (finFilter === 'all' ? true : t.type === finFilter))
+    .sort((a, b) => b.date.localeCompare(a.date));
+
+  const filteredProjects = store.projects.filter((p) => {
+    if (projFilter !== 'all' && p.status !== projFilter) return false;
+    if (projQuery.trim()) {
+      const q = projQuery.toLowerCase();
+      return p.title.toLowerCase().includes(q) || p.note.toLowerCase().includes(q) || p.tags.join(' ').toLowerCase().includes(q);
+    }
+    return true;
+  });
+
+  const editingTask = editingTaskId ? store.tasks.find((t) => t.id === editingTaskId) : undefined;
+  const editingProject = editingProjectId ? store.projects.find((p) => p.id === editingProjectId) : undefined;
+  const editingNote = editingNoteId ? store.notes.find((n) => n.id === editingNoteId) : undefined;
+  const completingTask = completingTaskId ? store.tasks.find((t) => t.id === completingTaskId) : undefined;
+  const filteredNotes = [...store.notes]
+    .filter((n) => {
+      if (noteFilter !== 'all' && n.category !== noteFilter) return false;
+      if (noteQuery.trim()) {
+        const q = noteQuery.toLowerCase();
+        return n.title.toLowerCase().includes(q) || n.content.toLowerCase().includes(q);
+      }
+      return true;
+    })
+    .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.date.localeCompare(a.date));
+  const savingGoalPct = store.savingGoal.target > 0 ? Math.min(100, Math.round((store.savingGoal.current / store.savingGoal.target) * 100)) : 0;
+
+  return (
+    <div className={`min-h-screen w-full flex justify-center transition-colors duration-300 ${bgShell}`}>
+      <input ref={fileInputRef} type="file" accept="application/json" onChange={handleImportJSON} className="hidden" />
+      <input ref={logoInputRef} type="file" accept="image/*" onChange={handleUploadLogo} className="hidden" />
+
+      {toast && (
+        <div className={`fixed top-16 left-1/2 -translate-x-1/2 z-[70] px-4 py-2 rounded-2xl text-xs font-bold text-white shadow-xl ${toast.kind === 'ok' ? 'bg-emerald-600' : accentTheme.solid}`}>
+          {toast.msg}
+        </div>
+      )}
+
+      <div className={`w-full max-w-md min-h-screen flex flex-col relative md:border-x shadow-2xl ${appFrame}`}>
+        {/* Top Navbar */}
+        <header className={`sticky top-0 z-30 border-b px-4 py-3 backdrop-blur-md ${dark ? 'bg-[#0E0E14]/90 border-white/10' : 'bg-white/90 border-slate-200'}`}>
+          <div className="flex items-center justify-between gap-2">
+            <button
+              onClick={() => setModal('settings')}
+              title="Ketuk untuk ubah Logo & Nama Aplikasi"
+              className="flex items-center gap-2.5 min-w-0 text-left group"
+            >
+              <div className={`w-9 h-9 rounded-2xl overflow-hidden bg-gradient-to-br ${accentTheme.grad} flex items-center justify-center text-white shadow-lg shrink-0 group-active:scale-95 transition`}>
+                {store.brand.logoMode === 'image' && store.brand.logoImage ? (
+                  <img src={store.brand.logoImage} alt="Logo" className="w-full h-full object-cover" />
+                ) : store.brand.logoMode === 'emoji' ? (
+                  <span className="text-lg leading-none">{store.brand.logoEmoji || '🚀'}</span>
+                ) : (
+                  <Sparkles className="w-5 h-5" />
+                )}
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <h1 className="text-base font-extrabold tracking-tight truncate">
+                    {store.brand.name || 'LifeOS'}{' '}
+                    {store.brand.suffix ? <span className={accentTheme.text}>{store.brand.suffix}</span> : null}
+                  </h1>
+                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-500 shrink-0">
+                    Lv.{gamification.level}
+                  </span>
+                </div>
+                <p className={`text-[11px] truncate ${mutedCls}`}>{dateLabel}</p>
+              </div>
+            </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button onClick={() => setModal('guide')} title="Arsitektur & Panduan Profesor" className={`w-9 h-9 rounded-xl flex items-center justify-center transition ${dark ? 'bg-white/10 text-indigo-300 hover:bg-white/20' : 'bg-slate-100 text-indigo-600 hover:bg-slate-200'}`}>
+                <GraduationCap className="w-4 h-4" />
+              </button>
+              <button onClick={() => setModal('settings')} title="Tema, Backup & Pengaturan" className={`w-9 h-9 rounded-xl flex items-center justify-center transition ${dark ? 'bg-white/10 text-slate-300 hover:bg-white/20' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>
+                <SlidersHorizontal className="w-4 h-4" />
+              </button>
+              <button onClick={() => setDark((d) => !d)} title="Ganti Tema" className={`w-9 h-9 rounded-xl flex items-center justify-center transition ${dark ? 'bg-white/10 text-amber-300 hover:bg-white/20' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}>
+                {dark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+              </button>
+            </div>
+          </div>
+        </header>
+
+        {/* Main Content */}
+        <main className="flex-1 px-4 pt-4 pb-28 space-y-4 overflow-x-hidden">
+          {/* ================= TAB 1: HARI INI ================= */}
+          {activeTab === 'today' && (
+            <>
+              <section className={`rounded-3xl p-5 text-white bg-gradient-to-br ${accentTheme.grad} shadow-xl`}>
+                <div className="flex items-start justify-between">
+                  <div>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-white/20 flex items-center gap-1">
+                        <Flame className="w-3 h-3 text-amber-200" /> {gamification.streak} hari streak
+                      </span>
+                    </div>
+                    <h2 className="text-2xl font-extrabold tracking-tight mt-1.5">{donePct}% Selesai</h2>
+                    <p className="text-xs text-white/85 mt-0.5">
+                      {doneCount}/{store.tasks.length} tugas · {gamification.xp} XP ({gamification.xpInLevel}/200)
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => setShowTimer((v) => !v)}
+                    className="px-3 py-2 rounded-2xl bg-white/20 hover:bg-white/30 text-xs font-bold flex items-center gap-1.5 transition"
+                  >
+                    <Timer className="w-4 h-4" /> {timerRunning ? timerText : 'Fokus'}
+                  </button>
+                </div>
+                <div className="mt-4 h-2.5 w-full rounded-full bg-white/25 overflow-hidden">
+                  <div className="h-full rounded-full bg-white transition-all duration-300" style={{ width: `${donePct}%` }} />
+                </div>
+              </section>
+
+              {/* Collapsible Pomodoro Focus Timer */}
+              {showTimer && (
+                <section className={`rounded-3xl p-4 border space-y-3 ${cardCls}`}>
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-extrabold flex items-center gap-1.5"><Timer className={`w-4 h-4 ${accentTheme.text}`} /> Deep Focus Timer</span>
+                    <div className="flex gap-1">
+                      {([25, 5, 15] as const).map((m) => (
+                        <button key={m} onClick={() => switchTimerMode(m)} className={`px-2 py-1 rounded-lg text-[10px] font-bold ${timerMode === m ? `${accentTheme.solid} text-white` : mutedCls}`}>
+                          {m}m
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-3xl font-extrabold tabular-nums tracking-tight">{timerText}</span>
+                    <div className="flex gap-2">
+                      <button onClick={() => setTimerRunning((r) => !r)} className={`px-4 py-2 rounded-xl text-xs font-bold text-white flex items-center gap-1.5 ${accentTheme.solid}`}>
+                        {timerRunning ? <><Pause className="w-3.5 h-3.5" /> Jeda</> : <><Play className="w-3.5 h-3.5" /> Mulai</>}
+                      </button>
+                      <button onClick={() => switchTimerMode(timerMode)} className={`p-2 rounded-xl border ${cardCls}`}>
+                        <RotateCcw className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                </section>
+              )}
+
+              {/* Quick Bento Metrics */}
+              <section className="grid grid-cols-3 gap-2.5">
+                <button onClick={() => setActiveTab('finance')} className={`rounded-2xl p-3 border text-left transition ${cardCls}`}>
+                  <span className={`text-[10px] font-semibold block ${mutedCls}`}>Saldo</span>
+                  <span className="text-xs font-extrabold text-emerald-500 block truncate mt-0.5">
+                    {formatRupiah(financeStats.balance).replace('Rp', '').trim()}
+                  </span>
+                  <span className={`text-[9px] ${mutedCls}`}>IDR</span>
+                </button>
+                <button onClick={() => setActiveTab('rating')} className={`rounded-2xl p-3 border text-left transition ${cardCls}`}>
+                  <span className={`text-[10px] font-semibold block ${mutedCls}`}>Avg Rating</span>
+                  <span className="text-sm font-extrabold text-amber-500 block mt-0.5">{avgRatingAll}<span className={`text-[10px] ${mutedCls}`}>/10</span></span>
+                </button>
+                <button onClick={() => setActiveTab('projects')} className={`rounded-2xl p-3 border text-left transition ${cardCls}`}>
+                  <span className={`text-[10px] font-semibold block ${mutedCls}`}>Project Aktif</span>
+                  <span className={`text-sm font-extrabold block mt-0.5 ${accentTheme.text}`}>
+                    {store.projects.filter((p) => p.status !== 'Selesai').length}
+                  </span>
+                </button>
+              </section>
+
+              {/* Daily Habit Strip */}
+              <section className="space-y-2">
+                <div className="flex items-center justify-between px-1">
+                  <h3 className={`text-xs font-bold ${mutedCls}`}>Habit Harian</h3>
+                  <button onClick={() => setModal('habit')} className={`text-[11px] font-bold ${accentTheme.text}`}>+ Habit</button>
+                </div>
+                <div className="flex gap-2 overflow-x-auto pb-1">
+                  {store.habits.map((h) => {
+                    const done = h.lastDoneDate === todayISO;
+                    return (
+                      <div key={h.id} className={`shrink-0 rounded-2xl p-2.5 border flex items-center gap-2 ${done ? 'border-emerald-500/50 bg-emerald-500/10' : cardCls}`}>
+                        <button onClick={() => { store.toggleHabit(h.id); if (!done) notify(`${h.title} selesai! +15 XP`); }} className="flex items-center gap-2 text-left">
+                          <span className="text-base">{h.icon}</span>
+                          <div>
+                            <p className={`text-[11px] font-bold leading-tight ${done ? 'text-emerald-500' : ''}`}>{h.title}</p>
+                            <p className={`text-[9px] ${mutedCls}`}>{h.streak} hari</p>
+                          </div>
+                        </button>
+                        <button onClick={() => store.deleteHabit(h.id)} className={`p-0.5 ${mutedCls} hover:text-rose-500`} title="Hapus habit">
+                          <X className="w-3 h-3" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+
+              {/* Search & Filter */}
+              <section className="space-y-2.5">
+                <div className="relative">
+                  <Search className={`w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 ${mutedCls}`} />
+                  <input value={taskQuery} onChange={(e) => setTaskQuery(e.target.value)} placeholder="Cari to-do list kamu..." className={`w-full pl-10 pr-4 py-2.5 rounded-2xl text-xs border focus:outline-none focus:ring-2 focus:ring-indigo-500/50 ${inputCls}`} />
+                </div>
+                <div className="flex items-center gap-1.5">
+                  {([['all', 'Semua'], ['active', 'Belum'], ['done', 'Selesai']] as const).map(([val, lbl]) => (
+                    <button key={val} onClick={() => setTaskFilter(val)} className={`px-3 py-1.5 rounded-full text-xs font-semibold transition ${taskFilter === val ? `${accentTheme.solid} text-white` : `border ${cardCls}`}`}>
+                      {lbl}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                  {['Semua', 'Belajar', 'Project', 'Pribadi', 'Kesehatan', 'Kerja'].map((cat) => (
+                    <button key={cat} onClick={() => setTaskCat(cat)} className={`shrink-0 px-2.5 py-1 rounded-xl text-[11px] font-semibold transition ${taskCat === cat ? (dark ? 'bg-white text-slate-900' : 'bg-slate-900 text-white') : (dark ? 'bg-white/5 text-slate-400' : 'bg-slate-200/70 text-slate-600')}`}>
+                      {cat}
+                    </button>
+                  ))}
+                </div>
+              </section>
+
+              {/* Task List */}
+              <section className="space-y-2.5">
+                {filteredTasks.length === 0 ? (
+                  <div className={`rounded-2xl p-8 text-center border border-dashed ${cardCls} ${mutedCls} text-xs`}>
+                    Belum ada tugas di filter ini. Tekan <strong>+</strong> untuk menambah.
+                  </div>
+                ) : (
+                  filteredTasks.map((t) => (
+                    <div key={t.id} className={`rounded-2xl p-3.5 border flex items-start gap-3 ${cardCls}`}>
+                      <button onClick={() => { if (!t.done) { setCompletingTaskId(t.id); setModal('completeTask'); } else { store.toggleTask(t.id); } }} className={`mt-0.5 w-6 h-6 rounded-xl border-2 flex items-center justify-center shrink-0 transition ${t.done ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-slate-400/50 hover:border-indigo-500'}`}>
+                        {t.done && <Check className="w-3.5 h-3.5" />}
+                      </button>
+                      <div className="flex-1 min-w-0">
+                        <p className={`text-sm font-semibold leading-snug ${t.done ? 'line-through opacity-50' : ''}`}>{t.title}</p>
+                        {t.note && <p className={`text-xs mt-0.5 ${mutedCls}`}>{t.note}</p>}
+                        {t.done && t.completionNote && (
+                          <p className="text-[11px] mt-1 px-2 py-1 rounded-xl bg-emerald-500/10 text-emerald-500">
+                            ✓ Catatan selesai: {t.completionNote}
+                          </p>
+                        )}
+                        <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${accentTheme.soft} ${accentTheme.text}`}>{t.category}</span>
+                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${t.priority === 'Tinggi' ? 'bg-rose-500/15 text-rose-500' : t.priority === 'Sedang' ? 'bg-amber-500/15 text-amber-500' : 'bg-emerald-500/15 text-emerald-500'}`}>
+                            {t.priority}
+                          </span>
+                          {t.time && (
+                            <span className={`text-[10px] flex items-center gap-0.5 ${mutedCls}`}>
+                              <Clock className="w-3 h-3" /> {t.time}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex flex-col gap-1 shrink-0">
+                        <button onClick={() => { setEditingTaskId(t.id); setModal('task'); }} className={`p-1.5 rounded-lg ${mutedCls} hover:text-indigo-500`}>
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button onClick={() => { store.deleteTask(t.id); notify('Tugas dihapus', 'info'); }} className={`p-1.5 rounded-lg ${mutedCls} hover:text-rose-500`}>
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </section>
+            </>
+          )}
+
+          {/* ================= TAB 2: KEUANGAN ================= */}
+          {activeTab === 'finance' && (
+            <>
+              <section className="rounded-3xl p-5 text-white bg-gradient-to-br from-slate-900 via-indigo-950 to-indigo-900 shadow-xl">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs text-indigo-200 font-medium">Total Saldo Bersih</p>
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/15">Saving {financeStats.savingRate}%</span>
+                </div>
+                <h2 className="text-2xl font-extrabold tracking-tight mt-1">{formatRupiah(financeStats.balance)}</h2>
+                <div className="grid grid-cols-2 gap-2.5 mt-4">
+                  <div className="rounded-2xl p-3 bg-white/10">
+                    <p className="text-[10px] text-emerald-300 font-semibold flex items-center gap-1"><TrendingUp className="w-3 h-3" /> Pemasukan</p>
+                    <p className="text-xs font-extrabold mt-1 truncate">{formatRupiah(financeStats.income)}</p>
+                  </div>
+                  <div className="rounded-2xl p-3 bg-white/10">
+                    <p className="text-[10px] text-rose-300 font-semibold flex items-center gap-1"><TrendingDown className="w-3 h-3" /> Pengeluaran</p>
+                    <p className="text-xs font-extrabold mt-1 truncate">{formatRupiah(financeStats.expense)}</p>
+                  </div>
+                </div>
+              </section>
+
+              {/* Budget Bulanan & Saving Goal */}
+              <section className="grid grid-cols-1 gap-2.5">
+                <div className={`rounded-3xl p-4 border space-y-2 ${cardCls}`}>
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold flex items-center gap-1.5">
+                      {financeStats.budgetPct >= 80 && <AlertTriangle className="w-3.5 h-3.5 text-amber-500" />}
+                      Budget Bulan Ini ({financeStats.budgetPct}%)
+                    </span>
+                    <button onClick={() => setModal('budget')} className={`text-[11px] font-bold ${accentTheme.text}`}>Atur</button>
+                  </div>
+                  <div className={`h-2 w-full rounded-full overflow-hidden ${dark ? 'bg-white/10' : 'bg-slate-200'}`}>
+                    <div
+                      className={`h-full rounded-full transition-all ${financeStats.budgetPct >= 100 ? 'bg-rose-500' : financeStats.budgetPct >= 80 ? 'bg-amber-500' : 'bg-emerald-500'}`}
+                      style={{ width: `${Math.min(100, financeStats.budgetPct)}%` }}
+                    />
+                  </div>
+                  <p className={`text-[11px] ${mutedCls}`}>
+                    Terpakai {formatRupiah(financeStats.monthExpense)} dari {formatRupiah(store.monthlyBudget)}
+                  </p>
+                </div>
+
+                <div className={`rounded-3xl p-4 border space-y-2 ${cardCls}`}>
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold flex items-center gap-1.5"><Target className="w-3.5 h-3.5 text-emerald-500" /> {store.savingGoal.title}</span>
+                    <button onClick={() => { store.topUpSavingGoal(100000); notify('Tabungan +Rp100.000!'); }} className="text-[10px] font-bold px-2 py-1 rounded-xl bg-emerald-500/15 text-emerald-500">
+                      +100rb
+                    </button>
+                  </div>
+                  <div className={`h-2 w-full rounded-full overflow-hidden ${dark ? 'bg-white/10' : 'bg-slate-200'}`}>
+                    <div className={`h-full rounded-full bg-gradient-to-r ${accentTheme.grad}`} style={{ width: `${savingGoalPct}%` }} />
+                  </div>
+                  <p className={`text-[11px] ${mutedCls}`}>
+                    {formatRupiah(store.savingGoal.current)} / {formatRupiah(store.savingGoal.target)} ({savingGoalPct}%)
+                  </p>
+                </div>
+              </section>
+
+              <section className={`rounded-3xl p-4 border ${cardCls}`}>
+                <div className="flex items-center justify-between mb-2">
+                  <h3 className="text-xs font-bold">Distribusi Pengeluaran</h3>
+                  <button onClick={handleExportCSV} className={`text-[10px] font-bold ${accentTheme.text}`}>Export CSV</button>
+                </div>
+                <div className="h-52 w-full">
+                  {financeStats.pieData.length === 0 ? (
+                    <div className={`h-full flex items-center justify-center text-xs ${mutedCls}`}>Belum ada pengeluaran.</div>
+                  ) : (
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie data={financeStats.pieData} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={48} outerRadius={74} paddingAngle={3}>
+                          {financeStats.pieData.map((_, i) => (
+                            <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />
+                          ))}
+                        </Pie>
+                        <Tooltip formatter={(v: number) => formatRupiah(v)} />
+                      </PieChart>
+                    </ResponsiveContainer>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-2 mt-1">
+                  {financeStats.pieData.map((d, i) => (
+                    <span key={d.name} className={`text-[10px] font-semibold flex items-center gap-1 ${mutedCls}`}>
+                      <span className="w-2 h-2 rounded-full" style={{ backgroundColor: PIE_COLORS[i % PIE_COLORS.length] }} />
+                      {d.name}
+                    </span>
+                  ))}
+                </div>
+              </section>
+
+              <div className="flex gap-2">
+                {([['all', 'Semua'], ['income', 'Pemasukan'], ['expense', 'Pengeluaran']] as const).map(([val, lbl]) => (
+                  <button key={val} onClick={() => setFinFilter(val)} className={`flex-1 py-2 rounded-2xl text-xs font-semibold transition ${finFilter === val ? `${accentTheme.solid} text-white` : `border ${cardCls}`}`}>
+                    {lbl}
+                  </button>
+                ))}
+              </div>
+
+              <section className="space-y-2.5">
+                {filteredTx.map((t) => (
+                  <div key={t.id} className={`rounded-2xl p-3.5 border flex items-center gap-3 ${cardCls}`}>
+                    <div className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${t.type === 'income' ? 'bg-emerald-500/15 text-emerald-500' : 'bg-rose-500/15 text-rose-500'}`}>
+                      {t.type === 'income' ? <TrendingUp className="w-5 h-5" /> : <TrendingDown className="w-5 h-5" />}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-semibold truncate">{t.title}</p>
+                      <p className={`text-[11px] ${mutedCls}`}>{t.category} · {formatShortDate(t.date)}</p>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <p className={`text-xs font-extrabold ${t.type === 'income' ? 'text-emerald-500' : 'text-rose-500'}`}>
+                        {t.type === 'income' ? '+' : '-'}{formatRupiah(t.amount)}
+                      </p>
+                      <button onClick={() => { store.deleteTransaction(t.id); notify('Transaksi dihapus', 'info'); }} className={`text-[10px] ${mutedCls} hover:text-rose-500`}>
+                        Hapus
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </section>
+            </>
+          )}
+
+          {/* ================= TAB CATATAN (IDE & CERITA) ================= */}
+          {activeTab === 'notes' && (
+            <>
+              <div className="relative">
+                <Search className={`w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 ${mutedCls}`} />
+                <input value={noteQuery} onChange={(e) => setNoteQuery(e.target.value)} placeholder="Cari ide, cerita, atau catatan..." className={`w-full pl-10 pr-4 py-2.5 rounded-2xl text-xs border ${inputCls}`} />
+              </div>
+
+              <div className="flex gap-1.5 overflow-x-auto pb-1">
+                {(['all', 'Ide', 'Cerita', 'Jurnal', 'Lainnya'] as const).map((cat) => (
+                  <button key={cat} onClick={() => setNoteFilter(cat)} className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold ${noteFilter === cat ? `${accentTheme.solid} text-white` : `border ${cardCls}`}`}>
+                    {cat === 'all' ? 'Semua' : cat}
+                  </button>
+                ))}
+              </div>
+
+              <section className="space-y-3">
+                {filteredNotes.length === 0 ? (
+                  <div className={`rounded-2xl p-8 text-center border border-dashed ${cardCls} ${mutedCls} text-xs`}>
+                    Belum ada catatan di kategori ini. Tekan tombol <strong>+</strong> untuk menulis ide atau cerita baru.
+                  </div>
+                ) : (
+                  filteredNotes.map((n) => (
+                    <article key={n.id} className={`rounded-3xl p-4 border space-y-2 ${n.pinned ? 'border-amber-500/50' : ''} ${cardCls}`}>
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${accentTheme.soft} ${accentTheme.text}`}>{n.category}</span>
+                            <span className={`text-[10px] ${mutedCls}`}>{formatShortDate(n.date)}</span>
+                            {n.pinned && <span className="text-[10px] font-bold text-amber-500">📌 Disematkan</span>}
+                          </div>
+                          <h3 className="text-sm font-extrabold mt-1">{n.title}</h3>
+                        </div>
+                        <div className="flex gap-1 shrink-0">
+                          <button onClick={() => store.togglePinNote(n.id)} title="Sematkan" className={`p-1.5 ${n.pinned ? 'text-amber-500' : mutedCls}`}><Pin className="w-3.5 h-3.5" /></button>
+                          <button onClick={() => { setEditingNoteId(n.id); setModal('note'); }} title="Edit" className={`p-1.5 ${mutedCls} hover:text-indigo-500`}><Pencil className="w-3.5 h-3.5" /></button>
+                          <button onClick={() => { store.deleteNote(n.id); notify('Catatan dihapus', 'info'); }} title="Hapus" className={`p-1.5 ${mutedCls} hover:text-rose-500`}><Trash2 className="w-3.5 h-3.5" /></button>
+                        </div>
+                      </div>
+                      <p className={`text-xs leading-relaxed whitespace-pre-wrap ${mutedCls}`}>{n.content}</p>
+                    </article>
+                  ))
+                )}
+              </section>
+            </>
+          )}
+
+          {/* ================= TAB 3: RATING HARIAN ================= */}
+          {activeTab === 'rating' && (
+            <>
+              <section className={`rounded-3xl p-5 border space-y-3.5 ${cardCls}`}>
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h2 className="text-sm font-extrabold">Rating Aktivitas Harian</h2>
+                    <p className={`text-[11px] ${mutedCls}`}>Rata-rata: <strong className="text-amber-500">{avgRatingAll}/10</strong></p>
+                  </div>
+                  <div className={`w-11 h-11 rounded-2xl bg-gradient-to-br ${accentTheme.grad} text-white flex items-center justify-center font-extrabold text-lg`}>
+                    {ratingScore}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="flex justify-between text-xs mb-1">
+                    <span className={`font-bold ${accentTheme.text}`}>{getScoreLabel(ratingScore)}</span>
+                    <span className={mutedCls}>1–10</span>
+                  </div>
+                  <input type="range" min={1} max={10} value={ratingScore} onChange={(e) => setRatingScore(Number(e.target.value))} className="w-full accent-indigo-600" />
+                </div>
+
+                <div className="flex flex-wrap gap-1.5">
+                  {['Produktif', 'Bahagia', 'Fokus', 'Biasa', 'Lelah', 'Stres'].map((m) => (
+                    <button key={m} type="button" onClick={() => setRatingMood(m)} className={`px-3 py-1.5 rounded-xl text-[11px] font-semibold transition ${ratingMood === m ? `${accentTheme.solid} text-white` : (dark ? 'bg-white/5 text-slate-300' : 'bg-slate-100 text-slate-600')}`}>
+                      {m}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex flex-wrap gap-1.5">
+                  {['Coding', 'Belajar', 'Olahraga', 'Deep Work', 'Nongkrong', 'Istirahat'].map((tag) => {
+                    const active = ratingTags.includes(tag);
+                    return (
+                      <button key={tag} type="button" onClick={() => setRatingTags((prev) => (active ? prev.filter((x) => x !== tag) : [...prev, tag]))} className={`px-2.5 py-1 rounded-lg text-[10px] font-semibold border transition ${active ? 'border-emerald-500 bg-emerald-500/15 text-emerald-500' : (dark ? 'border-white/10 text-slate-400' : 'border-slate-200 text-slate-500')}`}>
+                        #{tag}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <input type="date" value={ratingDate} onChange={(e) => setRatingDate(e.target.value)} className={`w-full px-3 py-2 rounded-xl text-xs border ${inputCls}`} />
+                <textarea rows={2} value={ratingNote} onChange={(e) => setRatingNote(e.target.value)} placeholder="Apa hal terbaik atau refleksi hari ini?" className={`w-full px-3 py-2 rounded-xl text-xs border ${inputCls}`} />
+                <button
+                  onClick={() => {
+                    store.upsertRating({ date: ratingDate, score: ratingScore, mood: ratingMood, tags: ratingTags, note: ratingNote.trim() });
+                    notify('Rating hari ini tersimpan! +20 XP 🌟');
+                  }}
+                  className={`w-full py-2.5 rounded-2xl bg-gradient-to-r ${accentTheme.grad} text-white text-xs font-bold shadow-lg`}
+                >
+                  Simpan Rating Hari Ini
+                </button>
+              </section>
+
+              <section className={`rounded-3xl p-4 border ${cardCls}`}>
+                <h3 className="text-xs font-bold mb-2">Tren Skor Harian</h3>
+                <div className="h-48 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <AreaChart data={ratingChartData}>
+                      <CartesianGrid strokeDasharray="3 3" stroke={dark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.08)'} />
+                      <XAxis dataKey="tgl" tick={{ fontSize: 10, fill: dark ? '#94A3B8' : '#64748B' }} />
+                      <YAxis domain={[0, 10]} tick={{ fontSize: 10, fill: dark ? '#94A3B8' : '#64748B' }} width={24} />
+                      <Tooltip />
+                      <Area type="monotone" dataKey="skor" stroke="#8B5CF6" strokeWidth={3} fill="#8B5CF6" fillOpacity={0.2} />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                </div>
+              </section>
+
+              <section className="space-y-2.5">
+                {[...store.ratings].sort((a, b) => b.date.localeCompare(a.date)).map((r) => (
+                  <div key={r.id} className={`rounded-2xl p-3.5 border flex items-start gap-3 ${cardCls}`}>
+                    <div className={`w-11 h-11 rounded-2xl flex flex-col items-center justify-center shrink-0 font-extrabold ${r.score >= 8 ? 'bg-emerald-500/15 text-emerald-500' : r.score >= 5 ? 'bg-amber-500/15 text-amber-500' : 'bg-rose-500/15 text-rose-500'}`}>
+                      <span className="text-base leading-none">{r.score}</span>
+                      <span className="text-[8px]">/10</span>
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex justify-between gap-2">
+                        <p className="text-xs font-bold">{formatShortDate(r.date)} · <span className={accentTheme.text}>{r.mood}</span></p>
+                        <button onClick={() => { store.deleteRating(r.id); notify('Rating dihapus', 'info'); }} className={`text-[10px] ${mutedCls} hover:text-rose-500`}>Hapus</button>
+                      </div>
+                      {r.note && <p className="text-xs mt-1 opacity-85">{r.note}</p>}
+                    </div>
+                  </div>
+                ))}
+              </section>
+            </>
+          )}
+
+          {/* ================= TAB 4: PROJECT VAULT ================= */}
+          {activeTab === 'projects' && (
+            <>
+              <section className="grid grid-cols-3 gap-2.5">
+                <div className={`rounded-2xl p-3 border text-center ${cardCls}`}>
+                  <p className={`text-lg font-extrabold ${accentTheme.text}`}>{store.projects.length}</p>
+                  <p className={`text-[10px] font-semibold ${mutedCls}`}>Total Record</p>
+                </div>
+                <div className={`rounded-2xl p-3 border text-center ${cardCls}`}>
+                  <p className="text-lg font-extrabold text-amber-500">{store.projects.filter((p) => p.status === 'Progress').length}</p>
+                  <p className={`text-[10px] font-semibold ${mutedCls}`}>Berjalan</p>
+                </div>
+                <div className={`rounded-2xl p-3 border text-center ${cardCls}`}>
+                  <p className="text-lg font-extrabold text-emerald-500">{store.projects.filter((p) => p.status === 'Selesai').length}</p>
+                  <p className={`text-[10px] font-semibold ${mutedCls}`}>Selesai</p>
+                </div>
+              </section>
+
+              <div className="relative">
+                <Search className={`w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 ${mutedCls}`} />
+                <input value={projQuery} onChange={(e) => setProjQuery(e.target.value)} placeholder="Cari project atau stack..." className={`w-full pl-10 pr-4 py-2.5 rounded-2xl text-xs border ${inputCls}`} />
+              </div>
+
+              <div className="flex gap-1.5 overflow-x-auto pb-1">
+                {(['all', 'Ide', 'Progress', 'Review', 'Selesai'] as const).map((s) => (
+                  <button key={s} onClick={() => setProjFilter(s)} className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold ${projFilter === s ? `${accentTheme.solid} text-white` : `border ${cardCls}`}`}>
+                    {s === 'all' ? 'Semua' : s}
+                  </button>
+                ))}
+              </div>
+
+              <section className="space-y-3">
+                {filteredProjects.map((p) => (
+                  <article key={p.id} className={`rounded-3xl p-4 border space-y-2.5 ${cardCls}`}>
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${p.status === 'Selesai' ? 'bg-emerald-500/15 text-emerald-500' : p.status === 'Progress' ? `${accentTheme.soft} ${accentTheme.text}` : p.status === 'Review' ? 'bg-amber-500/15 text-amber-500' : 'bg-sky-500/15 text-sky-500'}`}>
+                            {p.status}
+                          </span>
+                          <span className={`text-[10px] ${mutedCls}`}>{p.type} · {p.year}</span>
+                        </div>
+                        <h3 className="text-sm font-extrabold mt-1.5">{p.title}</h3>
+                      </div>
+                      <div className="flex gap-1 shrink-0">
+                        <button onClick={() => { setEditingProjectId(p.id); setModal('project'); }} className={`p-1.5 ${mutedCls} hover:text-indigo-500`}><Pencil className="w-3.5 h-3.5" /></button>
+                        <button onClick={() => { store.deleteProject(p.id); notify('Project dihapus', 'info'); }} className={`p-1.5 ${mutedCls} hover:text-rose-500`}><Trash2 className="w-3.5 h-3.5" /></button>
+                      </div>
+                    </div>
+                    {p.note && <p className={`text-xs leading-relaxed ${mutedCls}`}>{p.note}</p>}
+                    <div>
+                      <div className="flex justify-between text-[11px] mb-1">
+                        <span className={mutedCls}>Progress</span>
+                        <span className={`font-extrabold ${accentTheme.text}`}>{p.progress}%</span>
+                      </div>
+                      <div className={`h-2 w-full rounded-full overflow-hidden ${dark ? 'bg-white/10' : 'bg-slate-200'}`}>
+                        <div className={`h-full rounded-full transition-all ${p.progress >= 100 ? 'bg-emerald-500' : `bg-gradient-to-r ${accentTheme.grad}`}`} style={{ width: `${p.progress}%` }} />
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 pt-1">
+                      <div className="flex flex-wrap gap-1">
+                        {p.tags.map((tg) => (
+                          <span key={tg} className={`text-[10px] font-semibold px-2 py-0.5 rounded-lg ${dark ? 'bg-white/10 text-slate-300' : 'bg-slate-100 text-slate-600'}`}>{tg}</span>
+                        ))}
+                      </div>
+                      {p.progress < 100 ? (
+                        <button onClick={() => { store.bumpProject(p.id); if (p.progress + 10 >= 100) notify('Project selesai! +100 XP 🏆'); }} className={`shrink-0 text-[10px] font-bold px-2.5 py-1 rounded-xl ${accentTheme.soft} ${accentTheme.text}`}>
+                          +10%
+                        </button>
+                      ) : (
+                        <span className="text-[10px] font-bold text-emerald-500 flex items-center gap-1"><BadgeCheck className="w-3.5 h-3.5" />Arsip</span>
+                      )}
+                    </div>
+                  </article>
+                ))}
+              </section>
+            </>
+          )}
+
+          {/* ================= TAB 5: TAHUNAN ================= */}
+          {activeTab === 'yearly' && (
+            <>
+              <div className="flex gap-2 overflow-x-auto pb-1">
+                {yearOptions.map((y) => (
+                  <button
+                    key={y}
+                    onClick={() => { setSelectedYear(y); setNoteDraft(store.yearlyNotes[y] || ''); }}
+                    className={`px-4 py-2 rounded-2xl text-xs font-extrabold shrink-0 transition ${selectedYear === y ? `bg-gradient-to-r ${accentTheme.grad} text-white shadow-lg` : `border ${cardCls}`}`}
+                  >
+                    {y}
+                  </button>
+                ))}
+              </div>
+
+              <section className={`rounded-3xl p-5 border space-y-3 ${cardCls}`}>
+                <div className="flex items-center justify-between">
+                  <h2 className="text-sm font-extrabold">Rekap Pencapaian {selectedYear}</h2>
+                  <button onClick={handleCopyAnnualReport} className={`text-[11px] font-bold flex items-center gap-1 ${accentTheme.text}`}>
+                    <Copy className="w-3.5 h-3.5" /> Salin Laporan
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div className={`rounded-2xl p-3 ${accentTheme.soft}`}>
+                    <p className={`text-[10px] font-semibold ${accentTheme.text}`}>Tugas Selesai</p>
+                    <p className="text-lg font-extrabold">{yearlyStats.tasksDone}</p>
+                  </div>
+                  <div className="rounded-2xl p-3 bg-emerald-500/10">
+                    <p className="text-[10px] font-semibold text-emerald-500">Project Tercatat</p>
+                    <p className="text-lg font-extrabold">{yearlyStats.projCount}</p>
+                  </div>
+                  <div className="rounded-2xl p-3 bg-amber-500/10">
+                    <p className="text-[10px] font-semibold text-amber-500">Rata-rata Rating</p>
+                    <p className="text-lg font-extrabold">{yearlyStats.avgRating}<span className="text-xs opacity-60">/10</span></p>
+                  </div>
+                  <div className="rounded-2xl p-3 bg-rose-500/10">
+                    <p className="text-[10px] font-semibold text-rose-500">Net Cashflow</p>
+                    <p className="text-xs font-extrabold mt-1 truncate">{formatRupiah(yearlyStats.netCash)}</p>
+                  </div>
+                </div>
+                <p className={`text-[11px] rounded-2xl p-2.5 leading-relaxed ${dark ? 'bg-white/5 text-slate-300' : 'bg-slate-100 text-slate-600'}`}>
+                  💡 {yearlyStats.insight}
+                </p>
+              </section>
+
+              <section className={`rounded-3xl p-4 border ${cardCls}`}>
+                <h3 className="text-xs font-bold mb-2">Cashflow Tahunan ({selectedYear})</h3>
+                <div className="h-48 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={yearlyStats.monthly}>
+                      <CartesianGrid strokeDasharray="3 3" stroke={dark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.08)'} />
+                      <XAxis dataKey="month" tick={{ fontSize: 9, fill: dark ? '#94A3B8' : '#64748B' }} />
+                      <YAxis tick={{ fontSize: 9, fill: dark ? '#94A3B8' : '#64748B' }} width={34} tickFormatter={(v: number) => (v >= 1000000 ? `${(v / 1000000).toFixed(1)}jt` : v >= 1000 ? `${Math.round(v / 1000)}rb` : String(v))} />
+                      <Tooltip formatter={(v: number) => formatRupiah(v)} />
+                      <Bar dataKey="masuk" fill="#10B981" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="keluar" fill="#F43F5E" radius={[4, 4, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </section>
+
+              <section className={`rounded-3xl p-4 border space-y-2 ${cardCls}`}>
+                <label className="text-xs font-bold block">Catatan Utama Tahun {selectedYear}</label>
+                <textarea rows={3} value={noteDraft} onChange={(e) => setNoteDraft(e.target.value)} placeholder="Tulis refleksi & pencapaian terbesarmu..." className={`w-full px-3 py-2 rounded-2xl text-xs border ${inputCls}`} />
+                <button onClick={() => { store.setYearlyNote(selectedYear, noteDraft); notify(`Catatan ${selectedYear} tersimpan!`); }} className={`px-4 py-2 rounded-xl text-xs font-bold ${dark ? 'bg-white text-slate-900' : 'bg-slate-900 text-white'}`}>
+                  Simpan Catatan Tahunan
+                </button>
+              </section>
+
+              <section className="space-y-2.5">
+                <div className="flex items-center justify-between px-1">
+                  <h3 className={`text-xs font-bold ${mutedCls}`}>Milestone {selectedYear}</h3>
+                  <button onClick={() => setModal('milestone')} className={`text-xs font-bold ${accentTheme.text}`}>+ Tambah</button>
+                </div>
+                {store.milestones.filter((m) => m.year === selectedYear).map((m) => (
+                  <div key={m.id} className={`rounded-2xl p-3.5 border flex items-start gap-3 ${cardCls}`}>
+                    <span className="px-2 py-1 rounded-xl bg-amber-500/15 text-amber-500 text-[10px] font-extrabold shrink-0">{m.month}</span>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-bold leading-snug">{m.title}</p>
+                      <p className={`text-[10px] font-semibold mt-0.5 ${accentTheme.text}`}>{m.category}</p>
+                      {m.note && <p className={`text-xs mt-1 ${mutedCls}`}>{m.note}</p>}
+                    </div>
+                    <button onClick={() => { store.deleteMilestone(m.id); notify('Milestone dihapus', 'info'); }} className={`${mutedCls} hover:text-rose-500`}><Trash2 className="w-3.5 h-3.5" /></button>
+                  </div>
+                ))}
+              </section>
+            </>
+          )}
+        </main>
+
+        {/* FAB Add Button */}
+        {activeTab !== 'rating' && (
+          <button onClick={handleOpenFab} aria-label="Tambah Data" className={`fixed bottom-20 right-4 md:right-[calc(50%-208px)] z-30 w-14 h-14 rounded-2xl bg-gradient-to-br ${accentTheme.grad} text-white shadow-xl flex items-center justify-center active:scale-90 transition`}>
+            <Plus className="w-6 h-6" />
+          </button>
+        )}
+
+        {/* Bottom Tab Bar */}
+        <nav className={`fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md z-30 border-t px-2 py-2 backdrop-blur-md ${dark ? 'bg-[#0E0E14]/92 border-white/10' : 'bg-white/92 border-slate-200'}`}>
+          <div className="grid grid-cols-6 gap-0.5">
+            {([
+              ['today', 'Tugas', CheckSquare],
+              ['finance', 'Uang', Wallet],
+              ['notes', 'Catatan', BookOpen],
+              ['rating', 'Rating', Star],
+              ['projects', 'Project', FolderKanban],
+              ['yearly', 'Tahun', Trophy],
+            ] as const).map(([key, label, Icon]) => {
+              const active = activeTab === key;
+              return (
+                <button key={key} onClick={() => setActiveTab(key)} className={`flex flex-col items-center justify-center py-1.5 rounded-2xl transition ${active ? `${accentTheme.soft} ${accentTheme.text}` : mutedCls}`}>
+                  <Icon className="w-4 h-4" />
+                  <span className="text-[9px] font-semibold mt-0.5">{label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </nav>
+
+        {/* ================= IN-PAGE MODAL SHEET ================= */}
+        {modal && (
+          <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end justify-center" onClick={() => setModal(null)}>
+            <div className={`w-full max-w-md max-h-[86vh] flex flex-col rounded-t-3xl border-t shadow-2xl ${dark ? 'bg-[#16161F] border-white/10' : 'bg-white border-slate-200'}`} onClick={(e) => e.stopPropagation()}>
+              <div className="pt-2.5 pb-1 flex justify-center"><div className="w-10 h-1 rounded-full bg-slate-400/40" /></div>
+              <div className={`px-5 py-2 flex items-center justify-between border-b ${dark ? 'border-white/10' : 'border-slate-100'}`}>
+                <h3 className="text-sm font-extrabold">
+                  {modal === 'task' ? (editingTask ? 'Edit Tugas' : 'Tambah Tugas Baru')
+                    : modal === 'completeTask' ? 'Tugas Selesai! 🎉'
+                    : modal === 'note' ? (editingNote ? 'Edit Catatan' : 'Tulis Catatan Baru')
+                    : modal === 'habit' ? 'Tambah Habit Harian'
+                    : modal === 'tx' ? 'Catat Keuangan'
+                    : modal === 'budget' ? 'Atur Budget & Target Tabungan'
+                    : modal === 'project' ? (editingProject ? 'Edit Project' : 'Rekam Project Baru')
+                    : modal === 'milestone' ? 'Tambah Pencapaian Tahunan'
+                    : modal === 'guide' ? 'Arsitektur Generasi Sekarang'
+                    : 'Tema, Backup & Pengaturan'}
+                </h3>
+                <button onClick={() => setModal(null)} className={`w-8 h-8 rounded-full flex items-center justify-center ${dark ? 'bg-white/10' : 'bg-slate-100'}`}><X className="w-4 h-4" /></button>
+              </div>
+              <div className="p-5 overflow-y-auto space-y-3 pb-8">
+                {modal === 'task' && (
+                  <TaskForm
+                    initial={editingTask}
+                    inputCls={inputCls}
+                    grad={accentTheme.grad}
+                    onSubmit={(val) => {
+                      store.upsertTask(val, editingTask?.id);
+                      notify(editingTask ? 'Tugas diperbarui!' : 'Tugas ditambahkan!');
+                      setModal(null);
+                    }}
+                  />
+                )}
+                {modal === 'completeTask' && completingTask && (
+                  <CompleteTaskForm
+                    task={completingTask}
+                    inputCls={inputCls}
+                    cardCls={cardCls}
+                    grad={accentTheme.grad}
+                    onSkip={() => {
+                      store.completeTaskWithNote(completingTask.id, '');
+                      setModal(null);
+                      notify('Tugas selesai! +25 XP 🎉');
+                    }}
+                    onSave={(note) => {
+                      store.completeTaskWithNote(completingTask.id, note);
+                      setModal(null);
+                      notify('Tugas selesai dengan catatan! +25 XP 🎉');
+                    }}
+                  />
+                )}
+                {modal === 'note' && (
+                  <NoteForm
+                    initial={editingNote}
+                    inputCls={inputCls}
+                    grad={accentTheme.grad}
+                    onSubmit={(val) => {
+                      store.upsertNote(val, editingNote?.id);
+                      notify(editingNote ? 'Catatan diperbarui!' : 'Catatan tersimpan! ✨');
+                      setModal(null);
+                    }}
+                  />
+                )}
+                {modal === 'habit' && (
+                  <HabitForm
+                    inputCls={inputCls}
+                    grad={accentTheme.grad}
+                    onSubmit={(title, icon) => {
+                      store.addHabit(title, icon);
+                      notify('Habit baru ditambahkan!');
+                      setModal(null);
+                    }}
+                  />
+                )}
+                {modal === 'tx' && (
+                  <TxForm
+                    inputCls={inputCls}
+                    grad={accentTheme.grad}
+                    onSubmit={(val) => {
+                      store.addTransaction(val);
+                      notify('Transaksi tersimpan! +5 XP');
+                      setModal(null);
+                    }}
+                  />
+                )}
+                {modal === 'budget' && (
+                  <BudgetForm
+                    budget={store.monthlyBudget}
+                    goal={store.savingGoal}
+                    inputCls={inputCls}
+                    grad={accentTheme.grad}
+                    onSubmit={(budget, goal) => {
+                      store.setMonthlyBudget(budget);
+                      store.updateSavingGoal(goal);
+                      notify('Budget & target tabungan diperbarui!');
+                      setModal(null);
+                    }}
+                  />
+                )}
+                {modal === 'project' && (
+                  <ProjectForm
+                    initial={editingProject}
+                    defaultYear={selectedYear}
+                    inputCls={inputCls}
+                    grad={accentTheme.grad}
+                    onSubmit={(val) => {
+                      store.upsertProject(val, editingProject?.id);
+                      notify(editingProject ? 'Project diperbarui!' : 'Project berhasil direkam!');
+                      setModal(null);
+                    }}
+                  />
+                )}
+                {modal === 'milestone' && (
+                  <MilestoneForm
+                    defaultYear={selectedYear}
+                    inputCls={inputCls}
+                    grad={accentTheme.grad}
+                    onSubmit={(val) => {
+                      store.addMilestone(val);
+                      setSelectedYear(val.year);
+                      notify('Pencapaian tercatat! +50 XP 🏆');
+                      setModal(null);
+                    }}
+                  />
+                )}
+                {modal === 'guide' && (
+                  <div className="space-y-2.5 text-xs">
+                    {[
+                      ['1. React + TypeScript (.tsx)', 'Menulis komponen deklaratif dengan tipe data ketat (Task, Habit, Transaction, SavingGoal, Project) sehingga bebas bug typo.'],
+                      ['2. Zustand Global Store', 'Manajemen state super ringan & modular di useLifeOSStore() dengan penyimpanan aman localStorage.'],
+                      ['3. Produktivitas Lengkap', 'Sudah dilengkapi Habit Tracker + Streak, Pomodoro Focus Timer (dengan chime Web Audio), Budget Warning, Saving Goal, & Export/Import JSON/CSV.'],
+                      ['4. Siap Naik ke App Store / Play Store', 'Pola ini langsung cocok diporting ke React Native (Expo) atau dibungkus Capacitor tanpa menulis ulang logika bisnis.'],
+                    ].map(([t, d]) => (
+                      <div key={t} className={`rounded-2xl p-3 border ${cardCls}`}>
+                        <p className={`font-extrabold ${accentTheme.text}`}>{t}</p>
+                        <p className={`mt-1 leading-relaxed ${mutedCls}`}>{d}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {modal === 'settings' && (
+                  <div className="space-y-3.5">
+                    <div className={`rounded-2xl p-3.5 border space-y-2.5 ${cardCls}`}>
+                      <p className={`text-[11px] font-extrabold ${accentTheme.text}`}>Kustomisasi Logo & Nama Aplikasi</p>
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <label className={`text-[10px] font-semibold ${mutedCls}`}>Nama Utama</label>
+                          <input
+                            value={store.brand.name}
+                            onChange={(e) => store.setBrand({ name: e.target.value })}
+                            placeholder="LifeOS"
+                            className={`mt-1 w-full px-3 py-2 rounded-xl text-xs font-bold border ${inputCls}`}
+                          />
+                        </div>
+                        <div>
+                          <label className={`text-[10px] font-semibold ${mutedCls}`}>Sub-Nama (Warna)</label>
+                          <input
+                            value={store.brand.suffix}
+                            onChange={(e) => store.setBrand({ suffix: e.target.value })}
+                            placeholder="Max"
+                            className={`mt-1 w-full px-3 py-2 rounded-xl text-xs font-bold border ${inputCls}`}
+                          />
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => logoInputRef.current?.click()}
+                          className={`px-3 py-2 rounded-xl text-[11px] font-bold text-white flex items-center gap-1.5 ${accentTheme.solid}`}
+                        >
+                          <Upload className="w-3.5 h-3.5" /> Upload Logo
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => store.setBrand({ logoMode: 'default', logoImage: '' })}
+                          className={`px-3 py-2 rounded-xl text-[11px] font-bold border ${cardCls}`}
+                        >
+                          Reset Ikon
+                        </button>
+                      </div>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className={`text-[10px] font-semibold mr-1 ${mutedCls}`}>Atau Emoji:</span>
+                        {['🚀', '⚡', '🔥', '👑', '💎', '🎯', '🌟', '🧠'].map((em) => (
+                          <button
+                            key={em}
+                            type="button"
+                            onClick={() => store.setBrand({ logoMode: 'emoji', logoEmoji: em })}
+                            className={`w-8 h-8 rounded-xl text-sm border transition ${store.brand.logoMode === 'emoji' && store.brand.logoEmoji === em ? 'ring-2 ring-indigo-500 border-indigo-500' : inputCls}`}
+                          >
+                            {em}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
+                      <p className={`text-[11px] font-bold mb-2 ${mutedCls}`}>Pilih Warna Aksen</p>
+                      <div className="grid grid-cols-2 gap-2">
+                        {(Object.keys(ACCENTS) as AccentKey[]).map((key) => (
+                          <button
+                            key={key}
+                            onClick={() => store.setAccent(key)}
+                            className={`p-2.5 rounded-2xl border text-xs font-bold flex items-center gap-2 ${store.accent === key ? `border-white ring-2 ring-indigo-500 ${cardCls}` : cardCls}`}
+                          >
+                            <span className={`w-4 h-4 rounded-full bg-gradient-to-br ${ACCENTS[key].grad}`} />
+                            {ACCENTS[key].label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <button
+                      onClick={async () => {
+                        const ok = await requestNotificationPermission();
+                        if (ok) {
+                          notify('Izin notifikasi HP aktif!');
+                        } else {
+                          notify('Aktif saat dipasang sebagai APK Android/iOS.', 'info');
+                        }
+                      }}
+                      className={`w-full py-3 rounded-2xl border text-xs font-bold flex items-center justify-center gap-2 ${cardCls}`}
+                    >
+                      🔔 Aktifkan Izin Notifikasi HP
+                    </button>
+                    <button
+                      onClick={async () => {
+                        const ok = await sendTestNotification(`${store.brand.name || 'LifeOS'} ${store.brand.suffix || ''}`.trim());
+                        if (ok) {
+                          notify('Notifikasi tes dikirim dalam 3 detik!');
+                        } else {
+                          notify('Tes notifikasi aktif di APK Android/iOS.', 'info');
+                        }
+                      }}
+                      className={`w-full py-3 rounded-2xl border text-xs font-bold flex items-center justify-center gap-2 ${cardCls}`}
+                    >
+                      ⏱️ Tes Notifikasi (3 Detik)
+                    </button>
+                    <button onClick={handleExportJSON} className={`w-full py-3 rounded-2xl text-white text-xs font-bold flex items-center justify-center gap-2 ${accentTheme.solid}`}>
+                      <Download className="w-4 h-4" /> Backup Data ke JSON
+                    </button>
+                    <button onClick={() => fileInputRef.current?.click()} className={`w-full py-3 rounded-2xl border text-xs font-bold flex items-center justify-center gap-2 ${cardCls}`}>
+                      <Upload className="w-4 h-4" /> Pulihkan Backup (Import JSON)
+                    </button>
+                    <button onClick={handleExportCSV} className={`w-full py-3 rounded-2xl border text-xs font-bold flex items-center justify-center gap-2 ${cardCls}`}>
+                      <Download className="w-4 h-4" /> Export Keuangan ke CSV
+                    </button>
+                    <button onClick={() => { store.resetDemo(); setModal(null); notify('Data contoh dimuat ulang', 'info'); }} className="w-full py-3 rounded-2xl bg-amber-500/15 text-amber-500 text-xs font-bold flex items-center justify-center gap-2">
+                      <RotateCcw className="w-4 h-4" /> Reset ke Data Contoh
+                    </button>
+                    <button onClick={() => { store.clearAll(); setModal(null); notify('Semua data dikosongkan', 'info'); }} className="w-full py-3 rounded-2xl bg-rose-500/15 text-rose-500 text-xs font-bold flex items-center justify-center gap-2">
+                      <Trash2 className="w-4 h-4" /> Kosongkan Semua Data
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* =====================================================================
+ * 5. SUB-KOMPONEN FORM (Modular & Clean)
+ * ===================================================================== */
+function TaskForm({ initial, inputCls, grad, onSubmit }: { initial?: Task; inputCls: string; grad: string; onSubmit: (t: Omit<Task, 'id' | 'done'>) => void }) {
+  const [title, setTitle] = useState(initial?.title || '');
+  const [category, setCategory] = useState<TaskCategory>(initial?.category || 'Belajar');
+  const [priority, setPriority] = useState<Priority>(initial?.priority || 'Tinggi');
+  const [date, setDate] = useState(initial?.date || getTodayISO());
+  const [time, setTime] = useState(initial?.time || '09:00');
+  const [note, setNote] = useState(initial?.note || '');
+  return (
+    <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (title.trim()) onSubmit({ title: title.trim(), category, priority, date, time, note: note.trim() }); }}>
+      <input required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Judul tugas..." className={`w-full px-3.5 py-2.5 rounded-2xl text-sm border ${inputCls}`} />
+      <div className="grid grid-cols-2 gap-2.5">
+        <select value={category} onChange={(e) => setCategory(e.target.value as TaskCategory)} className={`px-3 py-2.5 rounded-2xl text-xs border ${inputCls}`}>
+          {(['Belajar', 'Project', 'Pribadi', 'Kesehatan', 'Kerja'] as const).map((c) => <option key={c} value={c}>{c}</option>)}
+        </select>
+        <select value={priority} onChange={(e) => setPriority(e.target.value as Priority)} className={`px-3 py-2.5 rounded-2xl text-xs border ${inputCls}`}>
+          {(['Tinggi', 'Sedang', 'Rendah'] as const).map((p) => <option key={p} value={p}>{p}</option>)}
+        </select>
+      </div>
+      <div className="grid grid-cols-2 gap-2.5">
+        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={`px-3 py-2.5 rounded-2xl text-xs border ${inputCls}`} />
+        <input type="time" value={time} onChange={(e) => setTime(e.target.value)} className={`px-3 py-2.5 rounded-2xl text-xs border ${inputCls}`} />
+      </div>
+      <textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Catatan singkat..." className={`w-full px-3.5 py-2 rounded-2xl text-xs border ${inputCls}`} />
+      <button type="submit" className={`w-full py-3 rounded-2xl bg-gradient-to-r ${grad} text-white text-sm font-bold`}>Simpan Tugas</button>
+    </form>
+  );
+}
+
+function HabitForm({ inputCls, grad, onSubmit }: { inputCls: string; grad: string; onSubmit: (title: string, icon: string) => void }) {
+  const [title, setTitle] = useState('');
+  const [icon, setIcon] = useState('🔥');
+  return (
+    <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (title.trim()) onSubmit(title.trim(), icon); }}>
+      <input required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Contoh: Sholat Tepat Waktu / Push-up" className={`w-full px-3.5 py-2.5 rounded-2xl text-sm border ${inputCls}`} />
+      <div className="flex flex-wrap gap-2">
+        {['🔥', '💧', '💻', '📚', '🏃', '🧘', '🎯', '✨'].map((em) => (
+          <button type="button" key={em} onClick={() => setIcon(em)} className={`w-10 h-10 rounded-xl text-lg border ${icon === em ? 'ring-2 ring-indigo-500 border-indigo-500' : inputCls}`}>
+            {em}
+          </button>
+        ))}
+      </div>
+      <button type="submit" className={`w-full py-3 rounded-2xl bg-gradient-to-r ${grad} text-white text-sm font-bold`}>Simpan Habit</button>
+    </form>
+  );
+}
+
+function TxForm({ inputCls, grad, onSubmit }: { inputCls: string; grad: string; onSubmit: (t: Omit<Transaction, 'id'>) => void }) {
+  const [type, setType] = useState<TxType>('income');
+  const [amount, setAmount] = useState('');
+  const [title, setTitle] = useState('');
+  const [category, setCategory] = useState('Gaji');
+  const [date, setDate] = useState(getTodayISO());
+  return (
+    <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); const n = Number(amount); if (n > 0 && title.trim()) onSubmit({ type, amount: n, title: title.trim(), category, date }); }}>
+      <div className="grid grid-cols-2 gap-2">
+        <button type="button" onClick={() => setType('income')} className={`py-2 rounded-xl text-xs font-bold ${type === 'income' ? 'bg-emerald-500 text-white' : `border ${inputCls}`}`}>Pemasukan (+)</button>
+        <button type="button" onClick={() => setType('expense')} className={`py-2 rounded-xl text-xs font-bold ${type === 'expense' ? 'bg-rose-500 text-white' : `border ${inputCls}`}`}>Pengeluaran (-)</button>
+      </div>
+      <input required type="number" min={1} value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="Nominal (Rp)" className={`w-full px-3.5 py-2.5 rounded-2xl text-sm font-bold border ${inputCls}`} />
+      <input required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Keterangan..." className={`w-full px-3.5 py-2.5 rounded-2xl text-sm border ${inputCls}`} />
+      <div className="grid grid-cols-2 gap-2.5">
+        <select value={category} onChange={(e) => setCategory(e.target.value)} className={`px-3 py-2.5 rounded-2xl text-xs border ${inputCls}`}>
+          {['Gaji', 'Freelance', 'Makan', 'Transport', 'Belanja', 'Hiburan', 'Investasi', 'Lainnya'].map((c) => <option key={c} value={c}>{c}</option>)}
+        </select>
+        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={`px-3 py-2.5 rounded-2xl text-xs border ${inputCls}`} />
+      </div>
+      <button type="submit" className={`w-full py-3 rounded-2xl bg-gradient-to-r ${grad} text-white text-sm font-bold`}>Simpan Transaksi</button>
+    </form>
+  );
+}
+
+function BudgetForm({ budget, goal, inputCls, grad, onSubmit }: { budget: number; goal: SavingGoal; inputCls: string; grad: string; onSubmit: (b: number, g: SavingGoal) => void }) {
+  const [b, setB] = useState(String(budget));
+  const [title, setTitle] = useState(goal.title);
+  const [target, setTarget] = useState(String(goal.target));
+  const [current, setCurrent] = useState(String(goal.current));
+  return (
+    <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); onSubmit(Number(b) || 0, { title: title.trim() || 'Target Tabungan', target: Number(target) || 0, current: Number(current) || 0 }); }}>
+      <div>
+        <label className="text-[11px] font-bold">Batas Budget Pengeluaran / Bulan (Rp)</label>
+        <input type="number" min={0} value={b} onChange={(e) => setB(e.target.value)} className={`mt-1 w-full px-3.5 py-2.5 rounded-2xl text-sm border ${inputCls}`} />
+      </div>
+      <div>
+        <label className="text-[11px] font-bold">Nama Target Tabungan</label>
+        <input value={title} onChange={(e) => setTitle(e.target.value)} className={`mt-1 w-full px-3.5 py-2.5 rounded-2xl text-sm border ${inputCls}`} />
+      </div>
+      <div className="grid grid-cols-2 gap-2.5">
+        <div>
+          <label className="text-[11px] font-bold">Terkumpul (Rp)</label>
+          <input type="number" min={0} value={current} onChange={(e) => setCurrent(e.target.value)} className={`mt-1 w-full px-3 py-2 rounded-2xl text-xs border ${inputCls}`} />
+        </div>
+        <div>
+          <label className="text-[11px] font-bold">Target (Rp)</label>
+          <input type="number" min={0} value={target} onChange={(e) => setTarget(e.target.value)} className={`mt-1 w-full px-3 py-2 rounded-2xl text-xs border ${inputCls}`} />
+        </div>
+      </div>
+      <button type="submit" className={`w-full py-3 rounded-2xl bg-gradient-to-r ${grad} text-white text-sm font-bold`}>Simpan Pengaturan Keuangan</button>
+    </form>
+  );
+}
+
+function ProjectForm({ initial, defaultYear, inputCls, grad, onSubmit }: { initial?: Project; defaultYear: number; inputCls: string; grad: string; onSubmit: (p: Omit<Project, 'id' | 'date'>) => void }) {
+  const [title, setTitle] = useState(initial?.title || '');
+  const [type, setType] = useState(initial?.type || 'Coding');
+  const [status, setStatus] = useState<ProjectStatus>(initial?.status || 'Progress');
+  const [progress, setProgress] = useState(initial?.progress ?? 20);
+  const [year, setYear] = useState(initial?.year ?? defaultYear);
+  const [tags, setTags] = useState(initial?.tags.join(', ') || '');
+  const [note, setNote] = useState(initial?.note || '');
+  return (
+    <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (title.trim()) onSubmit({ title: title.trim(), type, status, progress, year, tags: tags.split(',').map((s) => s.trim()).filter(Boolean), note: note.trim() }); }}>
+      <input required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Nama project / karya..." className={`w-full px-3.5 py-2.5 rounded-2xl text-sm border ${inputCls}`} />
+      <div className="grid grid-cols-2 gap-2.5">
+        <select value={type} onChange={(e) => setType(e.target.value)} className={`px-3 py-2.5 rounded-2xl text-xs border ${inputCls}`}>
+          {['Coding', 'Desain', 'Riset', 'Bisnis', 'Konten', 'Lainnya'].map((t) => <option key={t} value={t}>{t}</option>)}
+        </select>
+        <select value={status} onChange={(e) => setStatus(e.target.value as ProjectStatus)} className={`px-3 py-2.5 rounded-2xl text-xs border ${inputCls}`}>
+          {(['Ide', 'Progress', 'Review', 'Selesai'] as const).map((s) => <option key={s} value={s}>{s}</option>)}
+        </select>
+      </div>
+      <div className="grid grid-cols-2 gap-2.5 items-center">
+        <div>
+          <label className="text-[11px] font-semibold">Progress: {progress}%</label>
+          <input type="range" min={0} max={100} value={progress} onChange={(e) => setProgress(Number(e.target.value))} className="w-full accent-indigo-600" />
+        </div>
+        <input type="number" value={year} onChange={(e) => setYear(Number(e.target.value))} className={`px-3 py-2 rounded-2xl text-xs border ${inputCls}`} />
+      </div>
+      <input value={tags} onChange={(e) => setTags(e.target.value)} placeholder="Tags (pisahkan koma): React, Expo, UI" className={`w-full px-3.5 py-2 rounded-2xl text-xs border ${inputCls}`} />
+      <textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Catatan / pembelajaran..." className={`w-full px-3.5 py-2 rounded-2xl text-xs border ${inputCls}`} />
+      <button type="submit" className={`w-full py-3 rounded-2xl bg-gradient-to-r ${grad} text-white text-sm font-bold`}>Simpan Project</button>
+    </form>
+  );
+}
+
+function MilestoneForm({ defaultYear, inputCls, grad, onSubmit }: { defaultYear: number; inputCls: string; grad: string; onSubmit: (m: Omit<Milestone, 'id'>) => void }) {
+  const [title, setTitle] = useState('');
+  const [year, setYear] = useState(defaultYear);
+  const [month, setMonth] = useState('Jan');
+  const [category, setCategory] = useState('Karir');
+  const [note, setNote] = useState('');
+  return (
+    <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (title.trim()) onSubmit({ title: title.trim(), year, month, category, note: note.trim() }); }}>
+      <input required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Judul pencapaian..." className={`w-full px-3.5 py-2.5 rounded-2xl text-sm border ${inputCls}`} />
+      <div className="grid grid-cols-3 gap-2">
+        <input type="number" value={year} onChange={(e) => setYear(Number(e.target.value))} className={`px-2.5 py-2 rounded-xl text-xs border ${inputCls}`} />
+        <select value={month} onChange={(e) => setMonth(e.target.value)} className={`px-2 py-2 rounded-xl text-xs border ${inputCls}`}>
+          {['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'].map((m) => <option key={m} value={m}>{m}</option>)}
+        </select>
+        <select value={category} onChange={(e) => setCategory(e.target.value)} className={`px-2 py-2 rounded-xl text-xs border ${inputCls}`}>
+          {['Karir', 'Keuangan', 'Skill', 'Kesehatan', 'Pribadi'].map((c) => <option key={c} value={c}>{c}</option>)}
+        </select>
+      </div>
+      <textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Cerita singkat..." className={`w-full px-3.5 py-2 rounded-2xl text-xs border ${inputCls}`} />
+      <button type="submit" className={`w-full py-3 rounded-2xl bg-gradient-to-r ${grad} text-white text-sm font-bold`}>Simpan Pencapaian</button>
+    </form>
+  );
+}
+
+function CompleteTaskForm({ task, inputCls, cardCls, grad, onSkip, onSave }: { task: Task; inputCls: string; cardCls: string; grad: string; onSkip: () => void; onSave: (note: string) => void }) {
+  const [note, setNote] = useState(task.completionNote || '');
+  return (
+    <div className="space-y-3">
+      <p className="text-xs font-semibold">"{task.title}"</p>
+      <p className="text-[11px] opacity-75">Mau tambahkan catatan singkat soal tugas ini? (Opsional — boleh dikosongkan)</p>
+      <textarea
+        rows={3}
+        value={note}
+        onChange={(e) => setNote(e.target.value)}
+        placeholder="Misal: Hasilnya bagus, tinggal review besok..."
+        className={`w-full px-3.5 py-2.5 rounded-2xl text-xs border ${inputCls}`}
+      />
+      <div className="grid grid-cols-2 gap-2">
+        <button type="button" onClick={onSkip} className={`py-3 rounded-2xl border text-xs font-bold ${cardCls}`}>
+          Lewati
+        </button>
+        <button type="button" onClick={() => onSave(note)} className={`py-3 rounded-2xl bg-gradient-to-r ${grad} text-white text-xs font-bold`}>
+          Simpan & Selesai
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function NoteForm({ initial, inputCls, grad, onSubmit }: { initial?: NoteItem; inputCls: string; grad: string; onSubmit: (n: Omit<NoteItem, 'id' | 'date'>) => void }) {
+  const [title, setTitle] = useState(initial?.title || '');
+  const [category, setCategory] = useState<NoteCategory>(initial?.category || 'Ide');
+  const [content, setContent] = useState(initial?.content || '');
+  const [pinned, setPinned] = useState(initial?.pinned || false);
+  return (
+    <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (title.trim() && content.trim()) onSubmit({ title: title.trim(), category, content: content.trim(), pinned }); }}>
+      <input required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Judul ide atau cerita..." className={`w-full px-3.5 py-2.5 rounded-2xl text-sm border ${inputCls}`} />
+      <div className="flex gap-2 items-center">
+        <select value={category} onChange={(e) => setCategory(e.target.value as NoteCategory)} className={`flex-1 px-3 py-2.5 rounded-2xl text-xs border ${inputCls}`}>
+          {(['Ide', 'Cerita', 'Jurnal', 'Lainnya'] as const).map((c) => <option key={c} value={c}>{c}</option>)}
+        </select>
+        <label className="flex items-center gap-1.5 text-xs font-semibold px-2">
+          <input type="checkbox" checked={pinned} onChange={(e) => setPinned(e.target.checked)} />
+          Pin
+        </label>
+      </div>
+      <textarea required rows={5} value={content} onChange={(e) => setContent(e.target.value)} placeholder="Tulis isi ide, cerita, atau catatan bebasmu di sini..." className={`w-full px-3.5 py-2.5 rounded-2xl text-xs border leading-relaxed ${inputCls}`} />
+      <button type="submit" className={`w-full py-3 rounded-2xl bg-gradient-to-r ${grad} text-white text-sm font-bold`}>Simpan Catatan</button>
+    </form>
+  );
+}
