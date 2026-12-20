@@ -1,4 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import type {
+  AccentKey, AppBrand, DailyRating, Habit, LifeOSData, Milestone, NoteCategory, NoteItem,
+  Priority, Project, ProjectStatus, SavingGoal, TabKey, Task, TaskCategory, Transaction, TxType,
+} from './domain/types';
 import { create } from 'zustand';
 import {
   cancelTaskReminder,
@@ -62,114 +66,6 @@ import {
  * 1. TYPESCRIPT INTERFACES (Arsitektur Modular Skala Industri)
  *    Cocok langsung dipindahkan ke React Native / Expo & Next.js
  * ===================================================================== */
-type TabKey = 'today' | 'finance' | 'notes' | 'rating' | 'projects' | 'yearly';
-type NoteCategory = 'Ide' | 'Cerita' | 'Jurnal' | 'Lainnya';
-type Priority = 'Tinggi' | 'Sedang' | 'Rendah';
-type TaskCategory = 'Belajar' | 'Project' | 'Pribadi' | 'Kesehatan' | 'Kerja';
-type TxType = 'income' | 'expense';
-type ProjectStatus = 'Ide' | 'Progress' | 'Review' | 'Selesai';
-type AccentKey = 'indigo' | 'emerald' | 'coral' | 'ocean';
-
-interface Task {
-  id: string;
-  title: string;
-  category: TaskCategory;
-  priority: Priority;
-  date: string;
-  time: string;
-  note: string;
-  completionNote?: string;
-  done: boolean;
-}
-
-interface NoteItem {
-  id: string;
-  title: string;
-  category: NoteCategory;
-  content: string;
-  pinned: boolean;
-  date: string;
-}
-
-interface Habit {
-  id: string;
-  title: string;
-  icon: string;
-  streak: number;
-  lastDoneDate: string | null;
-  /** Local completion history; optional for backward-compatible imports. */
-  completedDates?: string[];
-}
-
-interface Transaction {
-  id: string;
-  type: TxType;
-  amount: number;
-  title: string;
-  category: string;
-  date: string;
-}
-
-interface SavingGoal {
-  title: string;
-  target: number;
-  current: number;
-  quickStep?: number;
-}
-
-interface AppBrand {
-  name: string;
-  suffix: string;
-  logoMode: 'default' | 'emoji' | 'image';
-  logoEmoji: string;
-  logoImage: string; // base64 Data URL (resized kecil agar ringan di localStorage)
-}
-
-interface DailyRating {
-  id: string;
-  date: string;
-  score: number;
-  mood: string;
-  tags: string[];
-  note: string;
-}
-
-interface Project {
-  id: string;
-  title: string;
-  type: string;
-  status: ProjectStatus;
-  progress: number;
-  tags: string[];
-  year: number;
-  date: string;
-  note: string;
-}
-
-interface Milestone {
-  id: string;
-  year: number;
-  month: string;
-  title: string;
-  category: string;
-  note: string;
-}
-
-interface LifeOSData {
-  tasks: Task[];
-  notes: NoteItem[];
-  habits: Habit[];
-  transactions: Transaction[];
-  monthlyBudget: number;
-  savingGoal: SavingGoal;
-  ratings: DailyRating[];
-  projects: Project[];
-  milestones: Milestone[];
-  yearlyNotes: Record<number, string>;
-  accent: AccentKey;
-  brand: AppBrand;
-}
-
 /* =====================================================================
  * 2. KONSTANTA, UTILITAS & SAFE STORAGE
  * ===================================================================== */
@@ -906,6 +802,7 @@ export default function App() {
   const [dark, setDark] = useState(true);
   const [activeTab, setActiveTab] = useState<TabKey>('today');
   const [toast, setToast] = useState<{ msg: string; kind: 'ok' | 'info' } | null>(null);
+  const [storageIssue, setStorageIssue] = useState<'unavailable' | 'quota' | 'unknown' | null>(null);
 
   // Filter lokal per halaman
   const [taskFilter, setTaskFilter] = useState<'all' | 'active' | 'done'>('all');
@@ -970,6 +867,16 @@ export default function App() {
 
   // Yearly note draft
   const [noteDraft, setNoteDraft] = useState(store.yearlyNotes[selectedYear] || '');
+
+  // Surface local persistence failures instead of silently losing user changes.
+  useEffect(() => {
+    const handleStorageStatus = (event: Event) => {
+      const detail = (event as CustomEvent<{ ok: boolean; reason?: 'unavailable' | 'quota' | 'unknown' }>).detail;
+      setStorageIssue(detail?.ok ? null : (detail?.reason || 'unknown'));
+    };
+    window.addEventListener('lifeos:storage-status', handleStorageStatus);
+    return () => window.removeEventListener('lifeos:storage-status', handleStorageStatus);
+  }, []);
 
   // Sinkronkan judul tab browser dengan nama kustom user
   useEffect(() => {
@@ -1352,7 +1259,7 @@ export default function App() {
         </div>
       )}
 
-      <div className={`w-full max-w-md min-h-screen flex flex-col relative md:border-x shadow-2xl ${appFrame}`}>
+      <div className={`w-full max-w-3xl min-h-screen flex flex-col relative md:border-x shadow-2xl ${appFrame}`}>
         {/* Top Navbar */}
         <header className={`sticky top-0 z-30 border-b px-4 py-3 backdrop-blur-md ${dark ? 'bg-[#0E0E14]/90 border-white/10' : 'bg-white/90 border-slate-200'}`}>
           <div className="flex items-center justify-between gap-2">
@@ -1380,7 +1287,7 @@ export default function App() {
                     Lv.{gamification.level}
                   </span>
                 </div>
-                <p className={`text-[11px] truncate ${mutedCls}`}>{dateLabel}</p>
+                <p className={`text-[11px] truncate ${mutedCls}`}>{dateLabel} · Local-only</p>
               </div>
             </button>
             <div className="flex items-center gap-1.5 shrink-0">
@@ -1396,6 +1303,13 @@ export default function App() {
             </div>
           </div>
         </header>
+
+        {storageIssue && (
+          <div role="alert" className="mx-4 mt-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-3 text-xs text-amber-200">
+            <div className="font-bold">Penyimpanan lokal bermasalah</div>
+            <p className="mt-1 text-amber-100/80">{storageIssue === 'quota' ? 'Ruang penyimpanan browser penuh. Ekspor backup lalu kosongkan ruang sebelum melanjutkan.' : storageIssue === 'unavailable' ? 'Penyimpanan browser tidak tersedia. Perubahan mungkin tidak tersimpan.' : 'Perubahan terbaru gagal disimpan. Segera ekspor backup dan periksa ruang penyimpanan.'}</p>
+          </div>
+        )}
 
         {/* Main Content */}
         <main className="flex-1 px-4 pt-4 pb-28 space-y-4 overflow-x-hidden">
