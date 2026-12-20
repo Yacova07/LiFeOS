@@ -1,0 +1,35 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Orbit arc (upper-left) -->
+    <path
+        android:pathData="M6.1,14.5 A6.7,6.7 0 0,1 13.5,5.3"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2.2"
+        android:strokeLineCap="round"
+        android:fillColor="@android:color/transparent" />
+    <!-- Orbit arc (lower-right) -->
+    <path
+        android:pathData="M17.9,9.5 A6.7,6.7 0 0,1 10.5,18.7"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2.2"
+        android:strokeLineCap="round"
+        android:fillColor="@android:color/transparent" />
+    <!-- Ascending momentum blade -->
+    <path
+        android:pathData="M5.2,18.8 L15.4,8.6"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round"
+        android:fillColor="@android:color/transparent" />
+    <!-- Arrowhead -->
+    <path
+        android:pathData="M12.0,7.8 L17.0,7.0 L16.2,12.0 Z"
+        android:fillColor="#FFFFFF" />
+    <!-- Goal core dot -->
+    <path
+        android:pathData="M19.4,4.6 m-1.45,0 a1.45,1.45 0 1,0 2.9,0 a1.45,1.45 0 1,0 -2.9,0"
+        android:fillColor="#FFFFFF" />
+</vector>

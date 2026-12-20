@@ -8,7 +8,6 @@ const config: CapacitorConfig = {
     LocalNotifications: {
       smallIcon: 'ic_stat_lifeos',
       iconColor: '#38BDF8',
-      sound: 'lifeos_chime.wav',
     },
   },
 };

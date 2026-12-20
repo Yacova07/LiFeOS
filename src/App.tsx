@@ -8,9 +8,13 @@ import { collectArchiveYears } from './domain/yearArchive';
 import { create } from 'zustand';
 import {
   cancelTaskReminder,
+  getNotificationSoundMode,
   requestNotificationPermission,
   scheduleTaskReminder,
   sendTestNotification,
+  setNotificationSoundMode,
+  syncAllTaskReminders,
+  type NotificationSoundMode,
 } from './notifications';
 import { exportFileSmart } from './exportHelper';
 import { LIFEOS_STORAGE_KEY, readLocalJSON, writeLocalJSON } from './persistence';
@@ -761,6 +765,18 @@ const useLifeOSStore = create<LifeOSStore>((set) => ({
 /* =====================================================================
  * 4. KOMPONEN UTAMA APLIKASI
  * ===================================================================== */
+function LifeOSLogoMark({ className = 'w-5 h-5' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+      <path d="M6.1 14.5A6.7 6.7 0 0 1 13.5 5.3" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" />
+      <path d="M17.9 9.5A6.7 6.7 0 0 1 10.5 18.7" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" />
+      <path d="M5.2 18.8L15.4 8.6" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" />
+      <path d="M12.0 7.8L17.0 7.0L16.2 12.0Z" fill="currentColor" />
+      <circle cx="19.4" cy="4.6" r="1.45" fill="currentColor" />
+    </svg>
+  );
+}
+
 export default function App() {
   const store = useLifeOSStore();
   const accentTheme = ACCENTS[store.accent] || ACCENTS.indigo;
@@ -789,6 +805,7 @@ export default function App() {
   const [completingTaskId, setCompletingTaskId] = useState<string | null>(null);
   const [selectedYear, setSelectedYear] = useState<number>(getCurrentYear());
   const [showTimer, setShowTimer] = useState(false);
+  const [notifSoundMode, setNotifSoundMode] = useState<NotificationSoundMode>(() => getNotificationSoundMode());
 
   // Focus Timer (Kustom Penuh oleh User)
   const [focusMinsInput, setFocusMinsInput] = useState<number>(() => {
@@ -1258,7 +1275,7 @@ export default function App() {
                 ) : store.brand.logoMode === 'emoji' ? (
                   <span className="text-lg leading-none">{store.brand.logoEmoji || '🚀'}</span>
                 ) : (
-                  <Sparkles className="w-5 h-5" />
+                  <LifeOSLogoMark className="w-5 h-5" />
                 )}
               </div>
               <div className="min-w-0">
@@ -2438,32 +2455,87 @@ export default function App() {
                       </div>
                     </section>
 
-                    <button
-                      onClick={async () => {
-                        const ok = await requestNotificationPermission();
-                        if (ok) {
-                          notify('Izin notifikasi HP aktif!');
-                        } else {
-                          notify('Aktif saat dipasang sebagai APK Android/iOS.', 'info');
-                        }
-                      }}
-                      className={`w-full py-3 rounded-2xl border text-xs font-bold flex items-center justify-center gap-2 ${cardCls}`}
-                    >
-                      🔔 Aktifkan Izin Notifikasi HP
-                    </button>
-                    <button
-                      onClick={async () => {
-                        const ok = await sendTestNotification(`${store.brand.name || 'LifeOS'} ${store.brand.suffix || ''}`.trim());
-                        if (ok) {
-                          notify('Notifikasi tes dikirim dalam 3 detik!');
-                        } else {
-                          notify('Tes notifikasi aktif di APK Android/iOS.', 'info');
-                        }
-                      }}
-                      className={`w-full py-3 rounded-2xl border text-xs font-bold flex items-center justify-center gap-2 ${cardCls}`}
-                    >
-                      ⏱️ Tes Notifikasi (3 Detik)
-                    </button>
+                    <section className={`rounded-2xl p-3 border space-y-2 ${dark ? 'bg-white/[0.03] border-white/10' : 'bg-slate-50 border-slate-200'}`}>
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <p className="text-xs font-extrabold">Notifikasi & Nada Dering</p>
+                          <p className={`text-[10px] ${mutedCls}`}>Channel v5 · Anti-bisu di semua Android</p>
+                        </div>
+                        <span className={`w-8 h-8 rounded-xl bg-gradient-to-br ${accentTheme.grad} text-white flex items-center justify-center shrink-0 shadow-md`}>
+                          <LifeOSLogoMark className="w-4 h-4" />
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {([
+                          ['system', 'Suara Bawaan HP'],
+                          ['chime', 'LifeOS Chime'],
+                        ] as const).map(([val, lbl]) => {
+                          const active = notifSoundMode === val;
+                          return (
+                            <button
+                              key={val}
+                              type="button"
+                              onClick={async () => {
+                                setNotifSoundMode(val);
+                                setNotificationSoundMode(val);
+                                await syncAllTaskReminders(store.tasks);
+                                notify(val === 'system' ? 'Mode Suara Bawaan HP aktif (paling stabil)!' : 'Mode Nada Kustom LifeOS Chime aktif!');
+                              }}
+                              className={`py-2 px-2 rounded-xl text-[10px] font-bold border transition ${
+                                active
+                                  ? `${accentTheme.solid} text-white border-transparent`
+                                  : `${cardCls} opacity-80`
+                              }`}
+                            >
+                              {lbl}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <button
+                        onClick={async () => {
+                          const ok = await requestNotificationPermission();
+                          if (ok) {
+                            notify('Izin & channel notifikasi v5 aktif!');
+                          } else {
+                            notify('Aktif saat dipasang sebagai APK Android/iOS.', 'info');
+                          }
+                        }}
+                        className={`w-full py-2.5 rounded-xl text-xs font-bold border ${cardCls}`}
+                      >
+                        🔔 Aktifkan Izin Notifikasi HP
+                      </button>
+                      <button
+                        onClick={async () => {
+                          const ok = await sendTestNotification(`${store.brand.name || 'LifeOS'} ${store.brand.suffix || ''}`.trim(), notifSoundMode);
+                          if (ok) {
+                            notify('Notifikasi tes dikirim dalam 3 detik!');
+                          } else {
+                            playChime();
+                            notify('Chime web diputar (banner native aktif di APK).', 'info');
+                          }
+                        }}
+                        className={`w-full py-2.5 rounded-xl text-xs font-bold text-white bg-gradient-to-r ${accentTheme.grad}`}
+                      >
+                        ⏱️ Tes Notifikasi & Nada Dering (3 Detik)
+                      </button>
+                      <button
+                        onClick={async () => {
+                          const count = await syncAllTaskReminders(store.tasks);
+                          if (count > 0) {
+                            notify(`${count} pengingat tugas aktif disinkronkan!`);
+                          } else {
+                            notify('Tidak ada tugas mendatang (atau sedang di browser).', 'info');
+                          }
+                        }}
+                        className={`w-full py-2 rounded-xl text-[11px] font-bold border ${cardCls}`}
+                      >
+                        ↻ Sinkronkan Ulang Pengingat Tugas
+                      </button>
+                      <p className={`text-[10px] leading-relaxed ${mutedCls}`}>
+                        Tips Android: pastikan volume Dering/Notifikasi tidak senyap dan Optimasi Baterai diset ke <strong>Tidak dibatasi</strong>.
+                      </p>
+                    </section>
                     <button onClick={handleExportJSON} className={`w-full py-3 rounded-2xl text-white text-xs font-bold flex items-center justify-center gap-2 ${accentTheme.solid}`}>
                       <Download className="w-4 h-4" /> Backup Data ke JSON
                     </button>

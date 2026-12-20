@@ -1,12 +1,13 @@
 {
   "name": "lifeos-max",
   "private": true,
-  "version": "1.4.1",
+  "version": "1.4.3",
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
-    "preview": "vite preview"
+    "build": "node scripts/sync-android-assets.mjs && tsc && vite build",
+    "preview": "vite preview",
+    "sync:android": "node scripts/sync-android-assets.mjs && npx cap sync android"
   },
   "dependencies": {
     "lucide-react": "^0.460.0",
