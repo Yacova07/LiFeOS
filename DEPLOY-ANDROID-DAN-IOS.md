@@ -5,8 +5,8 @@ Semua fitur sudah tergabung dalam proyek ini:
 - Tab **Catatan** (Ide, Cerita, Jurnal, Lainnya + Pin)
 - **Catatan Opsional** saat menyelesaikan To-Do List
 - Notifikasi HP prioritas tinggi (suara nada dering + getar ikut mode HP)
-- Suara nada dering khusus **Nilote Horizon** (`nilote_chime.wav`)
-- Ikon notifikasi bintang (`ic_stat_nilote.xml`, bukan huruf `i`)
+- Suara nada dering khusus **LifeOS Chime** (`lifeos_chime.wav`)
+- Ikon notifikasi bintang (`ic_stat_lifeos.xml`, bukan huruf `i`)
 - Export JSON & CSV native lewat Share Sheet HP (`@capacitor/filesystem` + `@capacitor/share`)
 
 ## A. Build APK Android (Windows PowerShell + Android Studio)
@@ -19,10 +19,10 @@ Semua fitur sudah tergabung dalam proyek ini:
    npm run build
    npx cap sync android
    ```
-   *(Jika folder `android` belum pernah dibuat: jalankan `npx cap init "Nilote Max" "com.nilote.max" --web-dir=dist` lalu `npx cap add android`.)*
+   *(Jika folder `android` belum pernah dibuat: jalankan `npx cap init "LifeOS Max" "com.lifeos.max" --web-dir=dist` lalu `npx cap add android`.)*
 3. Salin 2 aset notifikasi ke folder Android:
-   - `android-assets\drawable\ic_stat_nilote.xml` → `android\app\src\main\res\drawable\ic_stat_nilote.xml`
-   - `android-assets\raw\nilote_chime.wav` → `android\app\src\main\res\raw\nilote_chime.wav`
+   - `android-assets\drawable\ic_stat_lifeos.xml` → `android\app\src\main\res\drawable\ic_stat_lifeos.xml`
+   - `android-assets\raw\lifeos_chime.wav` → `android\app\src\main\res\raw\lifeos_chime.wav`
    *(Buat folder `drawable` dan `raw` jika belum ada.)*
 4. Sinkron ulang lalu buka Android Studio:
    ```powershell

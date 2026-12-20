@@ -1,10 +1,8 @@
 import { LocalNotifications } from '@capacitor/local-notifications';
 
-// Bump channel ID agar Android 8+ (yang mengunci setting suara channel lama)
-// membuat channel BARU yang benar-benar terikat ke file audio di res/raw/nilote_chime.wav
 const CHANNEL_ID = 'lifeos_reminders_sound_v3';
-const LEGACY_CHANNELS = ['nilote_reminders_custom_v2', 'default'];
-const SOUND_FILE = 'nilote_chime.wav';
+const SOUND_FILE = 'lifeos_chime.wav';
+const SMALL_ICON = 'ic_stat_lifeos';
 
 // Helper mengubah string ID tugas menjadi integer positif 32-bit (wajib di Android)
 export function taskIdToNotifId(taskId: string): number {
@@ -26,25 +24,16 @@ function isNativeCapacitor(): boolean {
 
 let channelReady = false;
 
-// Membuat channel notifikasi prioritas tinggi dengan suara nada dering kustom + getaran
+// Membuat channel notifikasi prioritas tinggi dengan nada dering kustom + getaran
 async function ensureReminderChannel(): Promise<void> {
   if (!isNativeCapacitor() || channelReady) return;
   try {
-    for (const oldId of LEGACY_CHANNELS) {
-      if (oldId !== 'default') {
-        try {
-          await LocalNotifications.deleteChannel({ id: oldId });
-        } catch {
-          // Abaikan jika channel lama sudah tidak ada
-        }
-      }
-    }
     await LocalNotifications.createChannel({
       id: CHANNEL_ID,
       name: 'Pengingat Tugas (Nada Dering)',
-      description: 'Notifikasi pengingat to-do dengan nada dering kustom dan getaran',
-      importance: 5, // HIGH: muncul banner, bunyi nada dering & getar mengikuti profil HP
-      visibility: 1, // PUBLIC: tampil di layar kunci
+      description: 'Notifikasi pengingat to-do LifeOS Max dengan nada dering dan getaran',
+      importance: 5,
+      visibility: 1,
       vibration: true,
       lights: true,
       lightColor: '#38BDF8',
@@ -77,16 +66,19 @@ export async function scheduleTaskReminder(task: {
   time: string;
   done: boolean;
 }): Promise<boolean> {
-  if (!isNativeCapacitor() || task.done || !task.date || !task.time) return false;
+  if (!isNativeCapacitor()) return false;
+  const notifId = taskIdToNotifId(task.id);
   try {
+    // Remove the previous schedule first, including when the task is now invalid,
+    // completed, or moved into the past. This prevents orphaned reminders.
+    await LocalNotifications.cancel({ notifications: [{ id: notifId }] });
+    if (task.done || !task.date || !task.time) return false;
     await ensureReminderChannel();
     const [year, month, day] = task.date.split('-').map(Number);
     const [hour, minute] = task.time.split(':').map(Number);
     const target = new Date(year, month - 1, day, hour, minute, 0);
     if (isNaN(target.getTime()) || target.getTime() <= Date.now()) return false;
 
-    const notifId = taskIdToNotifId(task.id);
-    await LocalNotifications.cancel({ notifications: [{ id: notifId }] });
     await LocalNotifications.schedule({
       notifications: [
         {
@@ -94,7 +86,7 @@ export async function scheduleTaskReminder(task: {
           title: 'Pengingat To-Do',
           body: task.title,
           channelId: CHANNEL_ID,
-          smallIcon: 'ic_stat_nilote',
+          smallIcon: SMALL_ICON,
           largeIcon: 'ic_launcher',
           sound: SOUND_FILE,
           schedule: { at: target, allowWhileIdle: true },
@@ -121,7 +113,6 @@ export async function sendTestNotification(appName: string): Promise<boolean> {
   try {
     const granted = await requestNotificationPermission();
     if (!granted) return false;
-    // Paksa cek ulang channel agar suara langsung aktif setelah update
     channelReady = false;
     await ensureReminderChannel();
     await LocalNotifications.schedule({
@@ -131,7 +122,7 @@ export async function sendTestNotification(appName: string): Promise<boolean> {
           title: appName || 'LifeOS Max',
           body: 'Tes nada dering & getar aktif! Pengingat tugasmu siap berbunyi.',
           channelId: CHANNEL_ID,
-          smallIcon: 'ic_stat_nilote',
+          smallIcon: SMALL_ICON,
           largeIcon: 'ic_launcher',
           sound: SOUND_FILE,
           schedule: { at: new Date(Date.now() + 3000), allowWhileIdle: true },

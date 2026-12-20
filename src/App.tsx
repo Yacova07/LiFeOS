@@ -7,6 +7,8 @@ import {
   sendTestNotification,
 } from './notifications';
 import { exportFileSmart } from './exportHelper';
+import { LIFEOS_STORAGE_KEY, readLocalJSON, writeLocalJSON } from './persistence';
+import { toggleHabitCompletion } from './habitEngine';
 import {
   AlertTriangle,
   BadgeCheck,
@@ -95,6 +97,8 @@ interface Habit {
   icon: string;
   streak: number;
   lastDoneDate: string | null;
+  /** Local completion history; optional for backward-compatible imports. */
+  completedDates?: string[];
 }
 
 interface Transaction {
@@ -169,7 +173,7 @@ interface LifeOSData {
 /* =====================================================================
  * 2. KONSTANTA, UTILITAS & SAFE STORAGE
  * ===================================================================== */
-const STORAGE_KEY = 'lifeos_26_modern_ts_v1';
+const STORAGE_KEY = LIFEOS_STORAGE_KEY;
 const PIE_COLORS = ['#6366F1', '#F43F5E', '#F59E0B', '#10B981', '#38BDF8', '#A855F7'];
 
 const ACCENTS: Record<AccentKey, { label: string; grad: string; solid: string; soft: string; text: string }> = {
@@ -539,48 +543,56 @@ function createSeedData(): LifeOSData {
 }
 
 function loadPersistedData(): LifeOSData {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as Partial<LifeOSData>;
-      const seed = createSeedData();
-      if (parsed && Array.isArray(parsed.tasks) && Array.isArray(parsed.transactions)) {
-        return {
-          tasks: parsed.tasks,
-          notes: Array.isArray(parsed.notes) ? parsed.notes : seed.notes,
-          habits: Array.isArray(parsed.habits) ? parsed.habits : seed.habits,
-          transactions: parsed.transactions,
-          monthlyBudget: typeof parsed.monthlyBudget === 'number' ? parsed.monthlyBudget : seed.monthlyBudget,
-          savingGoal: parsed.savingGoal || seed.savingGoal,
-          ratings: parsed.ratings || [],
-          projects: parsed.projects || [],
-          milestones: parsed.milestones || [],
-          yearlyNotes: parsed.yearlyNotes || {},
-          accent: parsed.accent && ACCENTS[parsed.accent] ? parsed.accent : 'indigo',
-          brand: parsed.brand && typeof parsed.brand.name === 'string'
-            ? {
-                name: parsed.brand.name,
-                suffix: typeof parsed.brand.suffix === 'string' ? parsed.brand.suffix : '',
-                logoMode: parsed.brand.logoMode || 'default',
-                logoEmoji: parsed.brand.logoEmoji || '🚀',
-                logoImage: parsed.brand.logoImage || '',
-              }
-            : seed.brand,
-        };
-      }
-    }
-  } catch {
-    // Fallback aman
-  }
-  return createSeedData();
+  const parsed = readLocalJSON<Partial<LifeOSData>>(STORAGE_KEY);
+  const seed = createSeedData();
+  if (!parsed || !Array.isArray(parsed.tasks) || !Array.isArray(parsed.transactions)) return seed;
+
+  // Migrate legacy habits that only stored lastDoneDate/streak into date history.
+  const habits = Array.isArray(parsed.habits)
+    ? parsed.habits.filter((h): h is Habit => Boolean(h && typeof h.id === 'string' && typeof h.title === 'string'))
+      .map((h) => ({
+        ...h,
+        icon: typeof h.icon === 'string' ? h.icon : '✨',
+        lastDoneDate: typeof h.lastDoneDate === 'string' ? h.lastDoneDate : null,
+        completedDates: Array.isArray(h.completedDates)
+          ? h.completedDates.filter((date): date is string => typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date))
+          : (typeof h.lastDoneDate === 'string' ? [h.lastDoneDate] : []),
+      }))
+    : seed.habits;
+
+  return {
+    tasks: parsed.tasks,
+    notes: Array.isArray(parsed.notes) ? parsed.notes : seed.notes,
+    habits,
+    transactions: parsed.transactions,
+    monthlyBudget: typeof parsed.monthlyBudget === 'number' && Number.isFinite(parsed.monthlyBudget) ? parsed.monthlyBudget : seed.monthlyBudget,
+    savingGoal: parsed.savingGoal || seed.savingGoal,
+    ratings: Array.isArray(parsed.ratings) ? parsed.ratings : [],
+    projects: Array.isArray(parsed.projects) ? parsed.projects : [],
+    milestones: Array.isArray(parsed.milestones) ? parsed.milestones : [],
+    yearlyNotes: parsed.yearlyNotes && typeof parsed.yearlyNotes === 'object' ? parsed.yearlyNotes : {},
+    accent: parsed.accent && ACCENTS[parsed.accent] ? parsed.accent : 'indigo',
+    brand: parsed.brand && typeof parsed.brand.name === 'string'
+      ? {
+          name: parsed.brand.name,
+          suffix: typeof parsed.brand.suffix === 'string' ? parsed.brand.suffix : '',
+          logoMode: parsed.brand.logoMode || 'default',
+          logoEmoji: parsed.brand.logoEmoji || '🚀',
+          logoImage: parsed.brand.logoImage || '',
+        }
+      : seed.brand,
+  };
 }
 
-function savePersistedData(data: LifeOSData): void {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-  } catch {
-    // Ignore storage errors
+function savePersistedData(data: LifeOSData): boolean {
+  const result = writeLocalJSON(STORAGE_KEY, data);
+  if (!result.ok) {
+    // Never silently pretend a write succeeded. The caller can inspect this result;
+    // the UI remains usable but the user should be warned by the storage status layer.
+    console.error('LifeOS local persistence failed:', result.reason, result.error);
+    return false;
   }
+  return true;
 }
 
 /* =====================================================================
@@ -724,13 +736,9 @@ const useLifeOSStore = create<LifeOSStore>((set) => ({
   toggleHabit: (id) =>
     set((s) => {
       const today = getTodayISO();
-      const habits = s.habits.map((h) => {
-        if (h.id !== id) return h;
-        const doneToday = h.lastDoneDate === today;
-        return doneToday
-          ? { ...h, lastDoneDate: null, streak: Math.max(0, h.streak - 1) }
-          : { ...h, lastDoneDate: today, streak: h.streak + 1 };
-      });
+      const habits = s.habits.map((h) =>
+        h.id === id ? toggleHabitCompletion(h, today) : h
+      );
       const next = { ...s, habits };
       savePersistedData(extractData(next));
       return next;
@@ -738,7 +746,7 @@ const useLifeOSStore = create<LifeOSStore>((set) => ({
 
   addHabit: (title, icon) =>
     set((s) => {
-      const next = { ...s, habits: [...s.habits, { id: uid('h'), title, icon: icon || '✨', streak: 0, lastDoneDate: null }] };
+      const next = { ...s, habits: [...s.habits, { id: uid('h'), title, icon: icon || '✨', streak: 0, lastDoneDate: null, completedDates: [] }] };
       savePersistedData(extractData(next));
       return next;
     }),
@@ -1010,22 +1018,38 @@ export default function App() {
     setTimeout(() => setToast(null), 2400);
   };
 
-  // Focus Timer effect dengan cleanup aman
+  // Timestamp-based timer: interval hanya memperbarui tampilan, bukan sumber waktu.
+  const timerEndAtRef = useRef<number | null>(null);
   useEffect(() => {
     if (!timerRunning) return;
-    const id = window.setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          setTimerRunning(false);
-          playChime();
-          notify('Sesi Fokus selesai! Istirahat sebentar 🎉');
-          return totalTimerSeconds;
-        }
-        return prev - 1;
-      });
-    }, 1000);
+    if (timerEndAtRef.current === null) timerEndAtRef.current = Date.now() + secondsLeft * 1000;
+    const update = () => {
+      const remaining = Math.max(0, Math.ceil(((timerEndAtRef.current ?? Date.now()) - Date.now()) / 1000));
+      setSecondsLeft(remaining);
+      if (remaining === 0) {
+        timerEndAtRef.current = null;
+        setTimerRunning(false);
+        playChime();
+        notify('Sesi Fokus selesai! Istirahat sebentar 🎉');
+        setSecondsLeft(totalTimerSeconds);
+      }
+    };
+    update();
+    const id = window.setInterval(update, 500);
     return () => window.clearInterval(id);
   }, [timerRunning, totalTimerSeconds]);
+
+  const toggleFocusTimer = () => {
+    if (timerRunning) {
+      const remaining = Math.max(0, Math.ceil(((timerEndAtRef.current ?? Date.now()) - Date.now()) / 1000));
+      timerEndAtRef.current = null;
+      setSecondsLeft(remaining);
+      setTimerRunning(false);
+      return;
+    }
+    timerEndAtRef.current = Date.now() + secondsLeft * 1000;
+    setTimerRunning(true);
+  };
 
   const applyCustomTimer = (mins: number, secs: number, showToast = false) => {
     const safeM = Math.max(0, Math.min(180, Math.round(Number(mins) || 0)));
@@ -1033,6 +1057,7 @@ export default function App() {
     const total = Math.max(10, safeM * 60 + safeS);
     const finalM = Math.floor(total / 60);
     const finalS = total % 60;
+    timerEndAtRef.current = null;
     setTimerRunning(false);
     setFocusMinsInput(finalM);
     setFocusSecsInput(finalS);
@@ -1050,6 +1075,7 @@ export default function App() {
   };
 
   const resetFocusTimer = () => {
+    timerEndAtRef.current = null;
     setTimerRunning(false);
     setSecondsLeft(totalTimerSeconds);
   };
@@ -1184,7 +1210,7 @@ export default function App() {
   const handleExportJSON = async () => {
     const res = await exportFileSmart(
       JSON.stringify(extractData(store), null, 2),
-      `nilote-max-backup-${todayISO}.json`,
+      `lifeos-max-backup-${todayISO}.json`,
       'application/json'
     );
     if (res === 'shared') notify('Pilih lokasi simpan / bagikan backup!');
@@ -1199,7 +1225,7 @@ export default function App() {
       .join('\n');
     const res = await exportFileSmart(
       header + rows,
-      `nilote-keuangan-${todayISO}.csv`,
+      `lifeos-keuangan-${todayISO}.csv`,
       'text/csv;charset=utf-8;'
     );
     if (res === 'shared') notify('Pilih lokasi simpan / bagikan CSV!');
@@ -1428,7 +1454,7 @@ export default function App() {
                       </span>
                     </div>
                     <div className="flex gap-2">
-                      <button onClick={() => setTimerRunning((r) => !r)} className={`px-4 py-2.5 rounded-2xl text-xs font-bold text-white flex items-center gap-1.5 shadow-lg bg-gradient-to-r ${accentTheme.grad}`}>
+                      <button onClick={toggleFocusTimer} className={`px-4 py-2.5 rounded-2xl text-xs font-bold text-white flex items-center gap-1.5 shadow-lg bg-gradient-to-r ${accentTheme.grad}`}>
                         {timerRunning ? <><Pause className="w-3.5 h-3.5" /> Jeda</> : <><Play className="w-3.5 h-3.5" /> Mulai</>}
                       </button>
                       <button onClick={resetFocusTimer} title="Reset" className={`p-2.5 rounded-2xl border ${cardCls}`}>
@@ -2578,6 +2604,62 @@ function HabitForm({ inputCls, grad, onSubmit }: { inputCls: string; grad: strin
   );
 }
 
+function formatDigitsWithDots(digits: string): string {
+  const clean = digits.replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+  if (!clean) return '';
+  return clean.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+}
+
+function RupiahInput({
+  value,
+  onChange,
+  placeholder = '0',
+  inputCls,
+  required = false,
+  compact = false,
+  showHint = true,
+}: {
+  value: string;
+  onChange: (rawDigits: string) => void;
+  placeholder?: string;
+  inputCls: string;
+  required?: boolean;
+  compact?: boolean;
+  showHint?: boolean;
+}) {
+  const cleanDigits = value.replace(/\D/g, '');
+  const numericVal = Number(cleanDigits) || 0;
+  const formatted = formatDigitsWithDots(cleanDigits);
+
+  return (
+    <div className="relative flex items-center">
+      <span className="pointer-events-none absolute left-3.5 text-[11px] font-extrabold opacity-60 select-none">
+        Rp
+      </span>
+      <input
+        required={required}
+        type="text"
+        inputMode="numeric"
+        autoComplete="off"
+        value={formatted}
+        onChange={(e) => {
+          const next = e.target.value.replace(/\D/g, '');
+          onChange(next);
+        }}
+        placeholder={placeholder}
+        className={`w-full pl-9 ${showHint && numericVal >= 1000 ? 'pr-14' : 'pr-3.5'} ${
+          compact ? 'py-2 text-xs' : 'py-2.5 text-sm'
+        } rounded-2xl font-bold tabular-nums border ${inputCls}`}
+      />
+      {showHint && numericVal >= 1000 && (
+        <span className="pointer-events-none absolute right-2.5 px-2 py-0.5 rounded-lg text-[9px] font-extrabold bg-emerald-500/15 text-emerald-500 select-none">
+          {formatCompactStep(numericVal)}
+        </span>
+      )}
+    </div>
+  );
+}
+
 function TxForm({ inputCls, grad, onSubmit }: { inputCls: string; grad: string; onSubmit: (t: Omit<Transaction, 'id'>) => void }) {
   const [type, setType] = useState<TxType>('income');
   const [amount, setAmount] = useState('');
@@ -2585,12 +2667,12 @@ function TxForm({ inputCls, grad, onSubmit }: { inputCls: string; grad: string; 
   const [category, setCategory] = useState('Gaji');
   const [date, setDate] = useState(getTodayISO());
   return (
-    <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); const n = Number(amount); if (n > 0 && title.trim()) onSubmit({ type, amount: n, title: title.trim(), category, date }); }}>
+    <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); const n = Number(amount.replace(/\D/g, '')); if (n > 0 && title.trim()) onSubmit({ type, amount: n, title: title.trim(), category, date }); }}>
       <div className="grid grid-cols-2 gap-2">
         <button type="button" onClick={() => setType('income')} className={`py-2 rounded-xl text-xs font-bold ${type === 'income' ? 'bg-emerald-500 text-white' : `border ${inputCls}`}`}>Pemasukan (+)</button>
         <button type="button" onClick={() => setType('expense')} className={`py-2 rounded-xl text-xs font-bold ${type === 'expense' ? 'bg-rose-500 text-white' : `border ${inputCls}`}`}>Pengeluaran (-)</button>
       </div>
-      <input required type="number" min={1} value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="Nominal (Rp)" className={`w-full px-3.5 py-2.5 rounded-2xl text-sm font-bold border ${inputCls}`} />
+      <RupiahInput required value={amount} onChange={setAmount} placeholder="500.000" inputCls={inputCls} />
       <input required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Keterangan..." className={`w-full px-3.5 py-2.5 rounded-2xl text-sm border ${inputCls}`} />
       <div className="grid grid-cols-2 gap-2.5">
         <select value={category} onChange={(e) => setCategory(e.target.value)} className={`px-3 py-2.5 rounded-2xl text-xs border ${inputCls}`}>
@@ -2610,9 +2692,9 @@ function BudgetForm({ budget, goal, inputCls, grad, onSubmit }: { budget: number
   const [current, setCurrent] = useState(String(goal.current));
   const [quickStep, setQuickStep] = useState(String(goal.quickStep || 25000));
 
-  const parsedTarget = Math.max(0, Number(target) || 0);
-  const parsedCurrent = Math.max(0, Number(current) || 0);
-  const parsedStep = Math.max(1000, Number(quickStep) || 25000);
+  const parsedTarget = Math.max(0, Number(target.replace(/\D/g, '')) || 0);
+  const parsedCurrent = Math.max(0, Number(current.replace(/\D/g, '')) || 0);
+  const parsedStep = Math.max(1000, Number(quickStep.replace(/\D/g, '')) || 25000);
   const remaining = Math.max(0, parsedTarget - parsedCurrent);
   const estCount = remaining > 0 ? Math.ceil(remaining / parsedStep) : 0;
 
@@ -2621,7 +2703,7 @@ function BudgetForm({ budget, goal, inputCls, grad, onSubmit }: { budget: number
       className="space-y-3"
       onSubmit={(e) => {
         e.preventDefault();
-        onSubmit(Number(b) || 0, {
+        onSubmit(Number(b.replace(/\D/g, '')) || 0, {
           title: title.trim() || 'Target Tabungan',
           target: parsedTarget,
           current: parsedCurrent,
@@ -2629,35 +2711,27 @@ function BudgetForm({ budget, goal, inputCls, grad, onSubmit }: { budget: number
         });
       }}
     >
-      <div>
-        <label className="text-[11px] font-bold">Batas Budget Pengeluaran / Bulan (Rp)</label>
-        <input type="number" min={0} value={b} onChange={(e) => setB(e.target.value)} className={`mt-1 w-full px-3.5 py-2.5 rounded-2xl text-sm border ${inputCls}`} />
+      <div className="space-y-1">
+        <label className="text-[11px] font-bold block">Batas Budget Pengeluaran / Bulan (Rp)</label>
+        <RupiahInput value={b} onChange={setB} placeholder="2.500.000" inputCls={inputCls} />
       </div>
       <div>
         <label className="text-[11px] font-bold">Nama Target Tabungan</label>
         <input value={title} onChange={(e) => setTitle(e.target.value)} className={`mt-1 w-full px-3.5 py-2.5 rounded-2xl text-sm border ${inputCls}`} />
       </div>
       <div className="grid grid-cols-2 gap-2.5">
-        <div>
-          <label className="text-[11px] font-bold">Terkumpul (Rp)</label>
-          <input type="number" min={0} value={current} onChange={(e) => setCurrent(e.target.value)} className={`mt-1 w-full px-3 py-2 rounded-2xl text-xs border ${inputCls}`} />
+        <div className="space-y-1">
+          <label className="text-[11px] font-bold block">Terkumpul (Rp)</label>
+          <RupiahInput value={current} onChange={setCurrent} placeholder="0" inputCls={inputCls} compact showHint={false} />
         </div>
-        <div>
-          <label className="text-[11px] font-bold">Target (Rp)</label>
-          <input type="number" min={0} value={target} onChange={(e) => setTarget(e.target.value)} className={`mt-1 w-full px-3 py-2 rounded-2xl text-xs border ${inputCls}`} />
+        <div className="space-y-1">
+          <label className="text-[11px] font-bold block">Target (Rp)</label>
+          <RupiahInput value={target} onChange={setTarget} placeholder="5.000.000" inputCls={inputCls} compact showHint={false} />
         </div>
       </div>
       <div className="space-y-1.5">
         <label className="text-[11px] font-bold block">Nominal Tambah Cepat Tabungan (Rp)</label>
-        <input
-          type="number"
-          min={1000}
-          step={1000}
-          value={quickStep}
-          onChange={(e) => setQuickStep(e.target.value)}
-          placeholder="Contoh: 25000"
-          className={`w-full px-3.5 py-2 rounded-2xl text-xs font-bold tabular-nums border ${inputCls}`}
-        />
+        <RupiahInput value={quickStep} onChange={setQuickStep} placeholder="25.000" inputCls={inputCls} compact />
         <div className="flex flex-wrap gap-1.5 pt-0.5">
           {[10000, 20000, 25000, 50000, 100000].map((val) => {
             const active = Number(quickStep) === val;
