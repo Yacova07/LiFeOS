@@ -207,7 +207,7 @@ export async function sendTestNotification(
     await LocalNotifications.schedule({
       notifications: [
         {
-          id: 999999,
+          id: Math.floor(Date.now() % 2000000000) || 999999,
           title: appName || 'LifeOS Max',
           body:
             mode === 'system'
