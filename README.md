@@ -1,4 +1,7 @@
-# LifeOS Max — Source Code (React + TypeScript + Zustand + Recharts + Tailwind)
+# LifeOS Max V1.4 — Unified Foundation
+
+Dokumen spesifikasi utama: `docs/LIFEOS-MAX-MASTER-SPEC.md`.
+
 
 Source code lengkap aplikasi **LifeOS Max**:
 - **Hari Ini**: To-Do List, Habit Tracker + Streak, Deep Focus Pomodoro Timer
@@ -42,3 +45,7 @@ npm run build
 npx cap sync android
 ```
 Lalu buka **Pengaturan (⚙️) → Aktifkan Izin Notifikasi HP → Tes Notifikasi (3 Detik)** di aplikasi Android/iOS.
+
+
+## V1.3 Customizable Appearance
+V1.3 adds locally persisted theme mode (dark/light), layout density (comfortable/compact), and component corner style (soft/rounded/sharp). Older local records and backups remain supported through safe defaults. See `docs/PRODUCT-TECH-SPEC-V1.3.md`.

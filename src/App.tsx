@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type {
-  AccentKey, AppBrand, DailyRating, Habit, LifeOSData, Milestone, NoteCategory, NoteItem,
-  Priority, Project, ProjectStatus, SavingGoal, TabKey, Task, TaskCategory, Transaction, TxType,
+  AccentKey, AppBrand, AppearancePreferences, CornerStyle, DailyRating, Habit, LayoutDensity, LifeOSData, Milestone, NoteCategory, NoteItem,
+  Priority, Project, ProjectStatus, SavingGoal, TabKey, Task, TaskCategory, ThemeMode, Transaction, TxType,
 } from './domain/types';
+import { formatCompactStep, formatRupiah, formatShortDate, getCurrentYear, getScoreLabel, getTodayISO } from './domain/formatters';
+import { collectArchiveYears } from './domain/yearArchive';
 import { create } from 'zustand';
 import {
   cancelTaskReminder,
@@ -13,6 +15,7 @@ import {
 import { exportFileSmart } from './exportHelper';
 import { LIFEOS_STORAGE_KEY, readLocalJSON, writeLocalJSON } from './persistence';
 import { toggleHabitCompletion } from './habitEngine';
+import { validateLifeOSBackup } from './domain/backupValidation';
 import {
   AlertTriangle,
   BadgeCheck,
@@ -103,45 +106,8 @@ const ACCENTS: Record<AccentKey, { label: string; grad: string; solid: string; s
   },
 };
 
-function getTodayISO(offsetDays = 0): string {
-  const d = new Date();
-  d.setDate(d.getDate() + offsetDays);
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
-}
-
-function getCurrentYear(): number {
-  return new Date().getFullYear();
-}
-
 function uid(prefix: string): string {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-}
-
-function formatRupiah(amount: number): string {
-  const num = Number(amount) || 0;
-  const formatted = new Intl.NumberFormat('id-ID', {
-    style: 'currency',
-    currency: 'IDR',
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
-  }).format(Math.abs(num));
-  return num < 0 ? `-${formatted}` : formatted;
-}
-
-function formatCompactStep(amount: number): string {
-  const num = Math.max(0, Number(amount) || 0);
-  if (num >= 1000000) {
-    const val = num / 1000000;
-    return `${Number.isInteger(val) ? val : val.toFixed(1).replace('.', ',')}jt`;
-  }
-  if (num >= 1000) {
-    const val = num / 1000;
-    return `${Number.isInteger(val) ? val : val.toFixed(1).replace('.', ',')}rb`;
-  }
-  return String(num);
 }
 
 interface ModernTooltipPayloadItem {
@@ -235,23 +201,6 @@ function ModernChartTooltip({
   );
 }
 
-function formatShortDate(iso: string): string {
-  if (!iso) return '-';
-  const parts = iso.split('-');
-  if (parts.length !== 3) return iso;
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-  const idx = Math.max(0, Math.min(11, Number(parts[1]) - 1));
-  return `${Number(parts[2])} ${months[idx]} ${parts[0]}`;
-}
-
-function getScoreLabel(score: number): string {
-  if (score >= 9) return 'Luar biasa! Peak Mode 🔥';
-  if (score >= 7) return 'Solid & Produktif 💪';
-  if (score >= 5) return 'Lumayan stabil 🙂';
-  if (score >= 3) return 'Agak berat hari ini 😕';
-  return 'Butuh istirahat penuh 😴';
-}
-
 function playChime() {
   try {
     const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
@@ -297,6 +246,7 @@ function createSeedData(): LifeOSData {
   const ym = `${yr}-${String(new Date().getMonth() + 1).padStart(2, '0')}`;
   return {
     accent: 'indigo',
+    appearance: { mode: 'dark', density: 'comfortable', corners: 'rounded' },
     brand: {
       name: 'LifeOS',
       suffix: 'Max',
@@ -468,6 +418,11 @@ function loadPersistedData(): LifeOSData {
     milestones: Array.isArray(parsed.milestones) ? parsed.milestones : [],
     yearlyNotes: parsed.yearlyNotes && typeof parsed.yearlyNotes === 'object' ? parsed.yearlyNotes : {},
     accent: parsed.accent && ACCENTS[parsed.accent] ? parsed.accent : 'indigo',
+    appearance: {
+      mode: parsed.appearance?.mode === 'light' ? 'light' : 'dark',
+      density: parsed.appearance?.density === 'compact' ? 'compact' : 'comfortable',
+      corners: parsed.appearance?.corners === 'soft' || parsed.appearance?.corners === 'sharp' ? parsed.appearance.corners : 'rounded',
+    },
     brand: parsed.brand && typeof parsed.brand.name === 'string'
       ? {
           name: parsed.brand.name,
@@ -496,6 +451,7 @@ function savePersistedData(data: LifeOSData): boolean {
  * ===================================================================== */
 interface LifeOSStore extends LifeOSData {
   setAccent: (accent: AccentKey) => void;
+  setAppearance: (appearance: Partial<AppearancePreferences>) => void;
   setBrand: (brand: Partial<AppBrand>) => void;
   toggleTask: (id: string) => void;
   upsertTask: (task: Omit<Task, 'id' | 'done'>, editId?: string) => void;
@@ -539,6 +495,7 @@ const extractData = (s: LifeOSStore): LifeOSData => ({
   milestones: s.milestones,
   yearlyNotes: s.yearlyNotes,
   accent: s.accent,
+  appearance: s.appearance,
   brand: s.brand,
 });
 
@@ -548,6 +505,13 @@ const useLifeOSStore = create<LifeOSStore>((set) => ({
   setAccent: (accent) =>
     set((s) => {
       const next = { ...s, accent };
+      savePersistedData(extractData(next));
+      return next;
+    }),
+
+  setAppearance: (partial) =>
+    set((s) => {
+      const next = { ...s, appearance: { ...s.appearance, ...partial } };
       savePersistedData(extractData(next));
       return next;
     }),
@@ -786,6 +750,7 @@ const useLifeOSStore = create<LifeOSStore>((set) => ({
         milestones: [],
         yearlyNotes: {},
         accent: s.accent,
+        appearance: s.appearance,
         brand: s.brand,
       };
       savePersistedData(empty);
@@ -799,7 +764,14 @@ const useLifeOSStore = create<LifeOSStore>((set) => ({
 export default function App() {
   const store = useLifeOSStore();
   const accentTheme = ACCENTS[store.accent] || ACCENTS.indigo;
-  const [dark, setDark] = useState(true);
+  const dark = store.appearance.mode === 'dark';
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.theme = store.appearance.mode;
+    root.dataset.density = store.appearance.density;
+    root.dataset.corners = store.appearance.corners;
+    root.style.setProperty('--lifeos-accent', store.accent === 'emerald' ? '16 185 129' : store.accent === 'coral' ? '244 63 94' : store.accent === 'ocean' ? '14 165 233' : '129 140 248');
+  }, [store.appearance, store.accent]);
   const [activeTab, setActiveTab] = useState<TabKey>('today');
   const [toast, setToast] = useState<{ msg: string; kind: 'ok' | 'info' } | null>(null);
   const [storageIssue, setStorageIssue] = useState<'unavailable' | 'quota' | 'unknown' | null>(null);
@@ -1041,12 +1013,18 @@ export default function App() {
   }, [store.transactions, store.monthlyBudget, todayISO]);
 
   // Agregat Tahunan & Smart Insight
-  const yearOptions = useMemo(() => {
-    const s = new Set<number>([getCurrentYear() - 1, getCurrentYear(), getCurrentYear() + 1]);
-    store.projects.forEach((p) => s.add(p.year));
-    store.milestones.forEach((m) => s.add(m.year));
-    return Array.from(s).sort((a, b) => a - b);
-  }, [store.projects, store.milestones]);
+  const yearOptions = useMemo(
+    () => collectArchiveYears({
+      tasks: store.tasks,
+      ratings: store.ratings,
+      transactions: store.transactions,
+      habits: store.habits,
+      projects: store.projects,
+      milestones: store.milestones,
+      yearlyNotes: store.yearlyNotes,
+    }, getCurrentYear()),
+    [store.tasks, store.ratings, store.transactions, store.habits, store.projects, store.milestones, store.yearlyNotes],
+  );
 
   const yearlyStats = useMemo(() => {
     const yrStr = String(selectedYear);
@@ -1146,11 +1124,12 @@ export default function App() {
     const reader = new FileReader();
     reader.onload = () => {
       try {
-        const parsed = JSON.parse(String(reader.result)) as Partial<LifeOSData>;
-        if (!Array.isArray(parsed.tasks) || !Array.isArray(parsed.transactions)) {
-          notify('Format file backup tidak valid.', 'info');
+        const validation = validateLifeOSBackup(JSON.parse(String(reader.result)) as unknown);
+        if (!validation.ok) {
+          notify(`Backup ditolak: ${validation.reason}`, 'info');
           return;
         }
+        const parsed = validation.data;
         const seed = createSeedData();
         store.importData({
           tasks: parsed.tasks,
@@ -1164,6 +1143,11 @@ export default function App() {
           milestones: parsed.milestones || [],
           yearlyNotes: parsed.yearlyNotes || {},
           accent: parsed.accent && ACCENTS[parsed.accent] ? parsed.accent : store.accent,
+          appearance: {
+            mode: parsed.appearance?.mode === 'light' ? 'light' : store.appearance.mode,
+            density: parsed.appearance?.density === 'compact' ? 'compact' : store.appearance.density,
+            corners: parsed.appearance?.corners === 'soft' || parsed.appearance?.corners === 'sharp' ? parsed.appearance.corners : store.appearance.corners,
+          },
           brand: parsed.brand && typeof parsed.brand.name === 'string'
             ? {
                 name: parsed.brand.name,
@@ -1297,7 +1281,7 @@ export default function App() {
               <button onClick={() => setModal('settings')} title="Tema, Backup & Pengaturan" className={`w-9 h-9 rounded-xl flex items-center justify-center transition ${dark ? 'bg-white/10 text-slate-300 hover:bg-white/20' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>
                 <SlidersHorizontal className="w-4 h-4" />
               </button>
-              <button onClick={() => setDark((d) => !d)} title="Ganti Tema" className={`w-9 h-9 rounded-xl flex items-center justify-center transition ${dark ? 'bg-white/10 text-amber-300 hover:bg-white/20' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}>
+              <button onClick={() => store.setAppearance({ mode: dark ? 'light' : 'dark' })} title="Ganti Tema" className={`w-9 h-9 rounded-xl flex items-center justify-center transition ${dark ? 'bg-white/10 text-amber-300 hover:bg-white/20' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}>
                 {dark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
               </button>
             </div>
@@ -2417,6 +2401,43 @@ export default function App() {
                         ))}
                       </div>
                     </div>
+                    <section className={`rounded-2xl p-3.5 border space-y-3 ${cardCls}`}>
+                      <div>
+                        <p className={`text-[11px] font-extrabold ${accentTheme.text}`}>Tampilan & Personalisasi</p>
+                        <p className={`text-[10px] mt-1 ${mutedCls}`}>Preferensi ini disimpan lokal di perangkat.</p>
+                      </div>
+                      <div>
+                        <p className={`text-[10px] font-semibold mb-2 ${mutedCls}`}>Mode tampilan</p>
+                        <div className="grid grid-cols-2 gap-2">
+                          {([{ value: 'dark', label: 'Gelap' }, { value: 'light', label: 'Terang' }] as { value: ThemeMode; label: string }[]).map((item) => (
+                            <button key={item.value} type="button" onClick={() => store.setAppearance({ mode: item.value })} className={`px-3 py-2.5 rounded-xl border text-xs font-bold ${store.appearance.mode === item.value ? `${accentTheme.soft} ${accentTheme.text} border-current` : cardCls}`}>
+                              {item.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <div>
+                        <p className={`text-[10px] font-semibold mb-2 ${mutedCls}`}>Kepadatan layout</p>
+                        <div className="grid grid-cols-2 gap-2">
+                          {([{ value: 'comfortable', label: 'Nyaman' }, { value: 'compact', label: 'Ringkas' }] as { value: LayoutDensity; label: string }[]).map((item) => (
+                            <button key={item.value} type="button" onClick={() => store.setAppearance({ density: item.value })} className={`px-3 py-2.5 rounded-xl border text-xs font-bold ${store.appearance.density === item.value ? `${accentTheme.soft} ${accentTheme.text} border-current` : cardCls}`}>
+                              {item.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <div>
+                        <p className={`text-[10px] font-semibold mb-2 ${mutedCls}`}>Bentuk sudut komponen</p>
+                        <div className="grid grid-cols-3 gap-2">
+                          {([{ value: 'soft', label: 'Lembut' }, { value: 'rounded', label: 'Bulat' }, { value: 'sharp', label: 'Tegas' }] as { value: CornerStyle; label: string }[]).map((item) => (
+                            <button key={item.value} type="button" onClick={() => store.setAppearance({ corners: item.value })} className={`px-2 py-2.5 rounded-xl border text-[11px] font-bold ${store.appearance.corners === item.value ? `${accentTheme.soft} ${accentTheme.text} border-current` : cardCls}`}>
+                              {item.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </section>
+
                     <button
                       onClick={async () => {
                         const ok = await requestNotificationPermission();

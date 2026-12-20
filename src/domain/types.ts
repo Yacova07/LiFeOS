@@ -6,6 +6,15 @@ export type TaskCategory = 'Belajar' | 'Project' | 'Pribadi' | 'Kesehatan' | 'Ke
 export type TxType = 'income' | 'expense';
 export type ProjectStatus = 'Ide' | 'Progress' | 'Review' | 'Selesai';
 export type AccentKey = 'indigo' | 'emerald' | 'coral' | 'ocean';
+export type ThemeMode = 'dark' | 'light';
+export type LayoutDensity = 'comfortable' | 'compact';
+export type CornerStyle = 'soft' | 'rounded' | 'sharp';
+
+export interface AppearancePreferences {
+  mode: ThemeMode;
+  density: LayoutDensity;
+  corners: CornerStyle;
+}
 
 export interface Task {
   id: string;
@@ -104,6 +113,7 @@ export interface LifeOSData {
   milestones: Milestone[];
   yearlyNotes: Record<number, string>;
   accent: AccentKey;
+  appearance: AppearancePreferences;
   brand: AppBrand;
 }
 
