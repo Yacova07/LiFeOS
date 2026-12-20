@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Nilote Max</string>
-    <string name="title_activity_main">Nilote Max</string>
+    <string name="app_name">LifeOS Max</string>
+    <string name="title_activity_main">LifeOS Max</string>
     <string name="package_name">com.nilote.max</string>
     <string name="custom_url_scheme">com.nilote.max</string>
 </resources>

@@ -110,6 +110,7 @@ interface SavingGoal {
   title: string;
   target: number;
   current: number;
+  quickStep?: number;
 }
 
 interface AppBrand {
@@ -230,6 +231,110 @@ function formatRupiah(amount: number): string {
   return num < 0 ? `-${formatted}` : formatted;
 }
 
+function formatCompactStep(amount: number): string {
+  const num = Math.max(0, Number(amount) || 0);
+  if (num >= 1000000) {
+    const val = num / 1000000;
+    return `${Number.isInteger(val) ? val : val.toFixed(1).replace('.', ',')}jt`;
+  }
+  if (num >= 1000) {
+    const val = num / 1000;
+    return `${Number.isInteger(val) ? val : val.toFixed(1).replace('.', ',')}rb`;
+  }
+  return String(num);
+}
+
+interface ModernTooltipPayloadItem {
+  name?: string;
+  value?: number;
+  color?: string;
+  dataKey?: string;
+  payload?: Record<string, unknown>;
+}
+
+function ModernChartTooltip({
+  active,
+  payload,
+  label,
+  dark,
+  valueFormatter,
+  labelPrefix,
+  showNet,
+  extraMeta,
+}: {
+  active?: boolean;
+  payload?: ModernTooltipPayloadItem[];
+  label?: string | number;
+  dark: boolean;
+  valueFormatter?: (value: number, item: ModernTooltipPayloadItem) => string;
+  labelPrefix?: string;
+  showNet?: boolean;
+  extraMeta?: (item: ModernTooltipPayloadItem) => string | null;
+}) {
+  if (!active || !payload || payload.length === 0) return null;
+  const headerText = label !== undefined && label !== '' ? `${labelPrefix || ''}${label}` : '';
+  const masuk = showNet ? Number(payload.find((p) => p.dataKey === 'masuk')?.value || 0) : 0;
+  const keluar = showNet ? Number(payload.find((p) => p.dataKey === 'keluar')?.value || 0) : 0;
+  const net = masuk - keluar;
+
+  return (
+    <div
+      className={`rounded-2xl px-3.5 py-2.5 border shadow-2xl backdrop-blur-xl min-w-[140px] ${
+        dark
+          ? 'bg-slate-900/95 border-white/15 text-slate-100 shadow-black/50'
+          : 'bg-white/95 border-slate-200 text-slate-900 shadow-slate-900/15'
+      }`}
+    >
+      {headerText && (
+        <div
+          className={`text-[10px] font-bold uppercase tracking-wider pb-1.5 mb-1.5 border-b ${
+            dark ? 'border-white/10 text-slate-400' : 'border-slate-200 text-slate-500'
+          }`}
+        >
+          {headerText}
+        </div>
+      )}
+      <div className="space-y-1.5">
+        {payload.map((entry, idx) => {
+          const val = Number(entry.value || 0);
+          const color = entry.color || '#38BDF8';
+          const formatted = valueFormatter ? valueFormatter(val, entry) : String(val);
+          const meta = extraMeta ? extraMeta(entry) : null;
+          return (
+            <div key={idx} className="space-y-0.5">
+              <div className="flex items-center justify-between gap-3">
+                <span className={`text-[11px] font-medium flex items-center gap-1.5 ${dark ? 'text-slate-300' : 'text-slate-600'}`}>
+                  <span
+                    className="w-2 h-2 rounded-full shrink-0"
+                    style={{ backgroundColor: color, boxShadow: `0 0 8px ${color}99` }}
+                  />
+                  {entry.name || entry.dataKey}
+                </span>
+                <span className="text-[11px] font-extrabold tabular-nums">{formatted}</span>
+              </div>
+              {meta && (
+                <div className={`text-[10px] pl-3.5 ${dark ? 'text-slate-400' : 'text-slate-500'}`}>{meta}</div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      {showNet && (
+        <div
+          className={`mt-2 pt-1.5 border-t flex items-center justify-between gap-3 text-[10px] font-bold ${
+            dark ? 'border-white/10' : 'border-slate-200'
+          }`}
+        >
+          <span className={dark ? 'text-slate-400' : 'text-slate-500'}>Selisih</span>
+          <span className={`tabular-nums ${net >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+            {net >= 0 ? '+' : ''}{formatRupiah(net)}
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function formatShortDate(iso: string): string {
   if (!iso) return '-';
   const parts = iso.split('-');
@@ -304,6 +409,7 @@ function createSeedData(): LifeOSData {
       title: 'Dana Darurat & Upgrade Gadget',
       target: 15000000,
       current: 6800000,
+      quickStep: 25000,
     },
     habits: [
       { id: uid('h'), title: 'Minum 2L Air', icon: '💧', streak: 5, lastDoneDate: today },
@@ -770,7 +876,7 @@ const useLifeOSStore = create<LifeOSStore>((set) => ({
         habits: [],
         transactions: [],
         monthlyBudget: 0,
-        savingGoal: { title: 'Target Tabungan Baru', target: 5000000, current: 0 },
+        savingGoal: { title: 'Target Tabungan Baru', target: 5000000, current: 0, quickStep: 25000 },
         ratings: [],
         projects: [],
         milestones: [],
@@ -807,9 +913,35 @@ export default function App() {
   const [selectedYear, setSelectedYear] = useState<number>(getCurrentYear());
   const [showTimer, setShowTimer] = useState(false);
 
-  // Focus Timer (Pomodoro) state
-  const [timerMode, setTimerMode] = useState<25 | 5 | 15>(25);
-  const [secondsLeft, setSecondsLeft] = useState(25 * 60);
+  // Focus Timer (Kustom Penuh oleh User)
+  const [focusMinsInput, setFocusMinsInput] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem('lifeos_focus_mins_v1'));
+      return Number.isFinite(saved) && saved >= 1 && saved <= 180 ? Math.round(saved) : 25;
+    } catch {
+      return 25;
+    }
+  });
+  const [focusSecsInput, setFocusSecsInput] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem('lifeos_focus_secs_v1'));
+      return Number.isFinite(saved) && saved >= 0 && saved <= 59 ? Math.round(saved) : 0;
+    } catch {
+      return 0;
+    }
+  });
+  const [totalTimerSeconds, setTotalTimerSeconds] = useState<number>(() => {
+    try {
+      const m = Number(localStorage.getItem('lifeos_focus_mins_v1'));
+      const sc = Number(localStorage.getItem('lifeos_focus_secs_v1'));
+      const safeM = Number.isFinite(m) && m >= 1 && m <= 180 ? Math.round(m) : 25;
+      const safeS = Number.isFinite(sc) && sc >= 0 && sc <= 59 ? Math.round(sc) : 0;
+      return Math.max(10, safeM * 60 + safeS);
+    } catch {
+      return 25 * 60;
+    }
+  });
+  const [secondsLeft, setSecondsLeft] = useState<number>(totalTimerSeconds);
   const [timerRunning, setTimerRunning] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const logoInputRef = useRef<HTMLInputElement | null>(null);
@@ -878,7 +1010,7 @@ export default function App() {
     setTimeout(() => setToast(null), 2400);
   };
 
-  // Pomodoro effect dengan cleanup aman
+  // Focus Timer effect dengan cleanup aman
   useEffect(() => {
     if (!timerRunning) return;
     const id = window.setInterval(() => {
@@ -887,21 +1019,47 @@ export default function App() {
           setTimerRunning(false);
           playChime();
           notify('Sesi Fokus selesai! Istirahat sebentar 🎉');
-          return timerMode * 60;
+          return totalTimerSeconds;
         }
         return prev - 1;
       });
     }, 1000);
     return () => window.clearInterval(id);
-  }, [timerRunning, timerMode]);
+  }, [timerRunning, totalTimerSeconds]);
 
-  const switchTimerMode = (mins: 25 | 5 | 15) => {
+  const applyCustomTimer = (mins: number, secs: number, showToast = false) => {
+    const safeM = Math.max(0, Math.min(180, Math.round(Number(mins) || 0)));
+    const safeS = Math.max(0, Math.min(59, Math.round(Number(secs) || 0)));
+    const total = Math.max(10, safeM * 60 + safeS);
+    const finalM = Math.floor(total / 60);
+    const finalS = total % 60;
     setTimerRunning(false);
-    setTimerMode(mins);
-    setSecondsLeft(mins * 60);
+    setFocusMinsInput(finalM);
+    setFocusSecsInput(finalS);
+    setTotalTimerSeconds(total);
+    setSecondsLeft(total);
+    try {
+      localStorage.setItem('lifeos_focus_mins_v1', String(finalM));
+      localStorage.setItem('lifeos_focus_secs_v1', String(finalS));
+    } catch {
+      // ignore storage error
+    }
+    if (showToast) {
+      notify(`Durasi fokus diatur ke ${finalM}m ${finalS > 0 ? `${finalS}d` : ''}`.trim());
+    }
   };
 
-  const timerText = `${String(Math.floor(secondsLeft / 60)).padStart(2, '0')}:${String(secondsLeft % 60).padStart(2, '0')}`;
+  const resetFocusTimer = () => {
+    setTimerRunning(false);
+    setSecondsLeft(totalTimerSeconds);
+  };
+
+  const timerProgressPct = totalTimerSeconds > 0
+    ? Math.max(0, Math.min(100, ((totalTimerSeconds - secondsLeft) / totalTimerSeconds) * 100))
+    : 0;
+  const timerMinsDisplay = Math.floor(secondsLeft / 60);
+  const timerSecsDisplay = secondsLeft % 60;
+  const timerText = `${String(timerMinsDisplay).padStart(2, '0')}:${String(timerSecsDisplay).padStart(2, '0')}`;
 
   // Streak & Gamifikasi
   const gamification = useMemo(() => {
@@ -1243,30 +1401,119 @@ export default function App() {
                 </div>
               </section>
 
-              {/* Collapsible Pomodoro Focus Timer */}
+              {/* Collapsible Custom Deep Focus Timer */}
               {showTimer && (
-                <section className={`rounded-3xl p-4 border space-y-3 ${cardCls}`}>
+                <section className={`rounded-3xl p-4 border space-y-3.5 ${cardCls}`}>
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-extrabold flex items-center gap-1.5"><Timer className={`w-4 h-4 ${accentTheme.text}`} /> Deep Focus Timer</span>
-                    <div className="flex gap-1">
-                      {([25, 5, 15] as const).map((m) => (
-                        <button key={m} onClick={() => switchTimerMode(m)} className={`px-2 py-1 rounded-lg text-[10px] font-bold ${timerMode === m ? `${accentTheme.solid} text-white` : mutedCls}`}>
-                          {m}m
-                        </button>
-                      ))}
-                    </div>
+                    <span className="text-xs font-extrabold flex items-center gap-1.5">
+                      <Timer className={`w-4 h-4 ${accentTheme.text}`} /> Deep Focus Timer
+                    </span>
+                    <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full ${
+                      timerRunning
+                        ? 'bg-emerald-500/15 text-emerald-500'
+                        : secondsLeft < totalTimerSeconds
+                        ? 'bg-amber-500/15 text-amber-500'
+                        : dark ? 'bg-white/10 text-slate-300' : 'bg-slate-100 text-slate-600'
+                    }`}>
+                      {timerRunning ? 'Fokus Berjalan' : secondsLeft < totalTimerSeconds ? 'Dijeda' : 'Kustom'}
+                    </span>
                   </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-3xl font-extrabold tabular-nums tracking-tight">{timerText}</span>
+
+                  {/* Countdown Display & Controls */}
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <span className="text-3xl font-extrabold tabular-nums tracking-tight block leading-none">{timerText}</span>
+                      <span className={`text-[10px] font-medium block mt-1 ${mutedCls}`}>
+                        Target {Math.floor(totalTimerSeconds / 60)}m {totalTimerSeconds % 60 > 0 ? `${totalTimerSeconds % 60}d` : ''} · {Math.round(timerProgressPct)}% selesai
+                      </span>
+                    </div>
                     <div className="flex gap-2">
-                      <button onClick={() => setTimerRunning((r) => !r)} className={`px-4 py-2 rounded-xl text-xs font-bold text-white flex items-center gap-1.5 ${accentTheme.solid}`}>
+                      <button onClick={() => setTimerRunning((r) => !r)} className={`px-4 py-2.5 rounded-2xl text-xs font-bold text-white flex items-center gap-1.5 shadow-lg bg-gradient-to-r ${accentTheme.grad}`}>
                         {timerRunning ? <><Pause className="w-3.5 h-3.5" /> Jeda</> : <><Play className="w-3.5 h-3.5" /> Mulai</>}
                       </button>
-                      <button onClick={() => switchTimerMode(timerMode)} className={`p-2 rounded-xl border ${cardCls}`}>
+                      <button onClick={resetFocusTimer} title="Reset" className={`p-2.5 rounded-2xl border ${cardCls}`}>
                         <RotateCcw className="w-4 h-4" />
                       </button>
                     </div>
                   </div>
+
+                  {/* Live Gradient Progress Bar */}
+                  <div className={`h-2 w-full rounded-full overflow-hidden ${dark ? 'bg-white/10' : 'bg-slate-200'}`}>
+                    <div
+                      className={`h-full rounded-full bg-gradient-to-r ${accentTheme.grad} transition-all duration-500`}
+                      style={{ width: `${timerProgressPct}%` }}
+                    />
+                  </div>
+
+                  {/* Custom Duration Controls (Bebas diatur user) */}
+                  {!timerRunning && (
+                    <div className={`rounded-2xl p-3 border space-y-2.5 ${dark ? 'bg-white/[0.03] border-white/10' : 'bg-slate-50 border-slate-200'}`}>
+                      <div className="flex items-center justify-between">
+                        <span className={`text-[10px] font-bold uppercase tracking-wide ${mutedCls}`}>Atur Durasi Sendiri</span>
+                        <div className="flex gap-1">
+                          <button
+                            type="button"
+                            onClick={() => applyCustomTimer(Math.max(1, focusMinsInput - 5), focusSecsInput)}
+                            className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${dark ? 'bg-white/10 text-slate-200' : 'bg-white border border-slate-200 text-slate-700'}`}
+                          >
+                            -5m
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => applyCustomTimer(Math.max(1, focusMinsInput - 1), focusSecsInput)}
+                            className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${dark ? 'bg-white/10 text-slate-200' : 'bg-white border border-slate-200 text-slate-700'}`}
+                          >
+                            -1m
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => applyCustomTimer(Math.min(180, focusMinsInput + 1), focusSecsInput)}
+                            className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${dark ? 'bg-white/10 text-slate-200' : 'bg-white border border-slate-200 text-slate-700'}`}
+                          >
+                            +1m
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => applyCustomTimer(Math.min(180, focusMinsInput + 5), focusSecsInput)}
+                            className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${dark ? 'bg-white/10 text-slate-200' : 'bg-white border border-slate-200 text-slate-700'}`}
+                          >
+                            +5m
+                          </button>
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-5 gap-2 items-end">
+                        <div className="col-span-2">
+                          <label className={`text-[10px] font-semibold block mb-1 ${mutedCls}`}>Menit</label>
+                          <input
+                            type="number"
+                            min={0}
+                            max={180}
+                            value={focusMinsInput}
+                            onChange={(e) => setFocusMinsInput(Math.max(0, Math.min(180, Number(e.target.value) || 0)))}
+                            className={`w-full px-3 py-1.5 rounded-xl text-xs font-bold tabular-nums border ${inputCls}`}
+                          />
+                        </div>
+                        <div className="col-span-2">
+                          <label className={`text-[10px] font-semibold block mb-1 ${mutedCls}`}>Detik</label>
+                          <input
+                            type="number"
+                            min={0}
+                            max={59}
+                            value={focusSecsInput}
+                            onChange={(e) => setFocusSecsInput(Math.max(0, Math.min(59, Number(e.target.value) || 0)))}
+                            className={`w-full px-3 py-1.5 rounded-xl text-xs font-bold tabular-nums border ${inputCls}`}
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => applyCustomTimer(focusMinsInput, focusSecsInput, true)}
+                          className={`col-span-1 py-1.5 rounded-xl text-[10px] font-extrabold text-white ${accentTheme.solid}`}
+                        >
+                          Set
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </section>
               )}
 
@@ -1429,51 +1676,129 @@ export default function App() {
                   </p>
                 </div>
 
-                <div className={`rounded-3xl p-4 border space-y-2 ${cardCls}`}>
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold flex items-center gap-1.5"><Target className="w-3.5 h-3.5 text-emerald-500" /> {store.savingGoal.title}</span>
-                    <button onClick={() => { store.topUpSavingGoal(100000); notify('Tabungan +Rp100.000!'); }} className="text-[10px] font-bold px-2 py-1 rounded-xl bg-emerald-500/15 text-emerald-500">
-                      +100rb
-                    </button>
-                  </div>
-                  <div className={`h-2 w-full rounded-full overflow-hidden ${dark ? 'bg-white/10' : 'bg-slate-200'}`}>
-                    <div className={`h-full rounded-full bg-gradient-to-r ${accentTheme.grad}`} style={{ width: `${savingGoalPct}%` }} />
-                  </div>
-                  <p className={`text-[11px] ${mutedCls}`}>
-                    {formatRupiah(store.savingGoal.current)} / {formatRupiah(store.savingGoal.target)} ({savingGoalPct}%)
-                  </p>
-                </div>
+                {(() => {
+                  const step = Math.max(1000, Number(store.savingGoal.quickStep) || 25000);
+                  return (
+                    <div className={`rounded-3xl p-4 border space-y-2.5 ${cardCls}`}>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold flex items-center gap-1.5 min-w-0 truncate">
+                          <Target className="w-3.5 h-3.5 text-emerald-500 shrink-0" /> {store.savingGoal.title}
+                        </span>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            onClick={() => setModal('budget')}
+                            className={`text-[10px] font-bold px-2 py-1 rounded-xl ${dark ? 'bg-white/10 text-slate-300' : 'bg-slate-100 text-slate-600'}`}
+                          >
+                            Ubah
+                          </button>
+                          <button
+                            onClick={() => {
+                              store.topUpSavingGoal(step);
+                              notify(`Tabungan +${formatRupiah(step)}!`);
+                            }}
+                            className="text-[10px] font-extrabold px-2.5 py-1 rounded-xl bg-emerald-500/15 text-emerald-500 hover:bg-emerald-500/25 transition"
+                          >
+                            +{formatCompactStep(step)}
+                          </button>
+                        </div>
+                      </div>
+                      <div className={`h-2.5 w-full rounded-full overflow-hidden ${dark ? 'bg-white/10' : 'bg-slate-200'}`}>
+                        <div
+                          className={`h-full rounded-full bg-gradient-to-r ${accentTheme.grad} transition-all duration-500`}
+                          style={{ width: `${savingGoalPct}%` }}
+                        />
+                      </div>
+                      <div className="flex items-center justify-between gap-2 text-[11px]">
+                        <span className={mutedCls}>
+                          {formatRupiah(store.savingGoal.current)} / {formatRupiah(store.savingGoal.target)} ({savingGoalPct}%)
+                        </span>
+                        <span className={`text-[10px] font-semibold ${mutedCls}`}>
+                          Step {formatCompactStep(step)}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })()}
               </section>
 
-              <section className={`rounded-3xl p-4 border ${cardCls}`}>
-                <div className="flex items-center justify-between mb-2">
-                  <h3 className="text-xs font-bold">Distribusi Pengeluaran</h3>
-                  <button onClick={handleExportCSV} className={`text-[10px] font-bold ${accentTheme.text}`}>Export CSV</button>
+              <section className={`rounded-3xl p-4 border space-y-3 ${cardCls}`}>
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="text-xs font-extrabold">Distribusi Pengeluaran</h3>
+                    <p className={`text-[10px] ${mutedCls}`}>Ketuk bagian grafik untuk detail nominal</p>
+                  </div>
+                  <button onClick={handleExportCSV} className={`text-[10px] font-bold px-2.5 py-1 rounded-xl ${accentTheme.soft} ${accentTheme.text}`}>
+                    Export CSV
+                  </button>
                 </div>
-                <div className="h-52 w-full">
+                <div className="h-56 w-full relative">
                   {financeStats.pieData.length === 0 ? (
-                    <div className={`h-full flex items-center justify-center text-xs ${mutedCls}`}>Belum ada pengeluaran.</div>
+                    <div className={`h-full rounded-2xl border border-dashed flex flex-col items-center justify-center gap-1 text-xs ${dark ? 'border-white/10 text-slate-400' : 'border-slate-200 text-slate-500'}`}>
+                      <Wallet className="w-5 h-5 opacity-50" />
+                      <span>Belum ada pengeluaran bulan ini.</span>
+                    </div>
                   ) : (
-                    <ResponsiveContainer width="100%" height="100%">
-                      <PieChart>
-                        <Pie data={financeStats.pieData} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={48} outerRadius={74} paddingAngle={3}>
-                          {financeStats.pieData.map((_, i) => (
-                            <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />
-                          ))}
-                        </Pie>
-                        <Tooltip formatter={(v: number) => formatRupiah(v)} />
-                      </PieChart>
-                    </ResponsiveContainer>
+                    <>
+                      <ResponsiveContainer width="100%" height="100%">
+                        <PieChart>
+                          <Pie
+                            data={financeStats.pieData}
+                            dataKey="value"
+                            nameKey="name"
+                            cx="50%"
+                            cy="50%"
+                            innerRadius={56}
+                            outerRadius={82}
+                            paddingAngle={4}
+                            cornerRadius={6}
+                            stroke="none"
+                          >
+                            {financeStats.pieData.map((_, i) => (
+                              <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />
+                            ))}
+                          </Pie>
+                          <Tooltip
+                            content={
+                              <ModernChartTooltip
+                                dark={dark}
+                                valueFormatter={(v) => formatRupiah(v)}
+                                extraMeta={(item) => {
+                                  const total = financeStats.pieData.reduce((acc, d) => acc + d.value, 0);
+                                  const pct = total > 0 ? Math.round((Number(item.value || 0) / total) * 100) : 0;
+                                  return `${pct}% dari total pengeluaran`;
+                                }}
+                              />
+                            }
+                          />
+                        </PieChart>
+                      </ResponsiveContainer>
+                      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
+                        <span className={`text-[9px] font-bold uppercase tracking-wider ${mutedCls}`}>Total Keluar</span>
+                        <span className="text-xs font-extrabold tabular-nums mt-0.5">
+                          {formatCompactStep(financeStats.pieData.reduce((acc, d) => acc + d.value, 0))}
+                        </span>
+                      </div>
+                    </>
                   )}
                 </div>
-                <div className="flex flex-wrap gap-2 mt-1">
-                  {financeStats.pieData.map((d, i) => (
-                    <span key={d.name} className={`text-[10px] font-semibold flex items-center gap-1 ${mutedCls}`}>
-                      <span className="w-2 h-2 rounded-full" style={{ backgroundColor: PIE_COLORS[i % PIE_COLORS.length] }} />
-                      {d.name}
-                    </span>
-                  ))}
-                </div>
+                {financeStats.pieData.length > 0 && (
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {financeStats.pieData.map((d, i) => {
+                      const total = financeStats.pieData.reduce((acc, item) => acc + item.value, 0);
+                      const pct = total > 0 ? Math.round((d.value / total) * 100) : 0;
+                      const color = PIE_COLORS[i % PIE_COLORS.length];
+                      return (
+                        <div key={d.name} className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-[10px] ${dark ? 'bg-white/[0.04]' : 'bg-slate-50'}`}>
+                          <span className="font-semibold flex items-center gap-1.5 min-w-0 truncate">
+                            <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: color, boxShadow: `0 0 6px ${color}88` }} />
+                            <span className="truncate">{d.name}</span>
+                          </span>
+                          <span className={`font-extrabold tabular-nums shrink-0 ${mutedCls}`}>{pct}%</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </section>
 
               <div className="flex gap-2">
@@ -1609,18 +1934,79 @@ export default function App() {
                 </button>
               </section>
 
-              <section className={`rounded-3xl p-4 border ${cardCls}`}>
-                <h3 className="text-xs font-bold mb-2">Tren Skor Harian</h3>
-                <div className="h-48 w-full">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart data={ratingChartData}>
-                      <CartesianGrid strokeDasharray="3 3" stroke={dark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.08)'} />
-                      <XAxis dataKey="tgl" tick={{ fontSize: 10, fill: dark ? '#94A3B8' : '#64748B' }} />
-                      <YAxis domain={[0, 10]} tick={{ fontSize: 10, fill: dark ? '#94A3B8' : '#64748B' }} width={24} />
-                      <Tooltip />
-                      <Area type="monotone" dataKey="skor" stroke="#8B5CF6" strokeWidth={3} fill="#8B5CF6" fillOpacity={0.2} />
-                    </AreaChart>
-                  </ResponsiveContainer>
+              <section className={`rounded-3xl p-4 border space-y-3 ${cardCls}`}>
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-xs font-extrabold">Tren Skor Harian</h3>
+                    <p className={`text-[10px] ${mutedCls}`}>Visual performa & konsistensi harian</p>
+                  </div>
+                  <div className="flex gap-1.5">
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${dark ? 'bg-violet-500/15 text-violet-300' : 'bg-violet-100 text-violet-700'}`}>
+                      Avg {avgRatingAll}
+                    </span>
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${dark ? 'bg-white/10 text-slate-300' : 'bg-slate-100 text-slate-600'}`}>
+                      {store.ratings.length} log
+                    </span>
+                  </div>
+                </div>
+                <div className="h-52 w-full">
+                  {ratingChartData.length === 0 ? (
+                    <div className={`h-full rounded-2xl border border-dashed flex items-center justify-center text-xs ${dark ? 'border-white/10 text-slate-400' : 'border-slate-200 text-slate-500'}`}>
+                      Belum ada skor tersimpan.
+                    </div>
+                  ) : (
+                    <ResponsiveContainer width="100%" height="100%">
+                      <AreaChart data={ratingChartData} margin={{ top: 10, right: 12, left: -12, bottom: 0 }}>
+                        <defs>
+                          <linearGradient id="ratingAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="5%" stopColor="#8B5CF6" stopOpacity={0.55} />
+                            <stop offset="60%" stopColor="#38BDF8" stopOpacity={0.18} />
+                            <stop offset="100%" stopColor="#38BDF8" stopOpacity={0} />
+                          </linearGradient>
+                          <linearGradient id="ratingLineGrad" x1="0" y1="0" x2="1" y2="0">
+                            <stop offset="0%" stopColor="#38BDF8" />
+                            <stop offset="100%" stopColor="#A855F7" />
+                          </linearGradient>
+                        </defs>
+                        <CartesianGrid strokeDasharray="4 4" vertical={false} stroke={dark ? 'rgba(255,255,255,0.07)' : 'rgba(15,23,42,0.07)'} />
+                        <XAxis
+                          dataKey="tgl"
+                          axisLine={false}
+                          tickLine={false}
+                          tick={{ fontSize: 10, fill: dark ? '#94A3B8' : '#64748B' }}
+                        />
+                        <YAxis
+                          domain={[0, 10]}
+                          ticks={[0, 2, 4, 6, 8, 10]}
+                          axisLine={false}
+                          tickLine={false}
+                          tick={{ fontSize: 10, fill: dark ? '#94A3B8' : '#64748B' }}
+                          width={34}
+                        />
+                        <Tooltip
+                          cursor={{ stroke: dark ? 'rgba(148,163,184,0.35)' : 'rgba(100,116,139,0.35)', strokeWidth: 1, strokeDasharray: '4 4' }}
+                          content={
+                            <ModernChartTooltip
+                              dark={dark}
+                              labelPrefix="Tanggal "
+                              valueFormatter={(v) => `${v}/10`}
+                              extraMeta={(item) => getScoreLabel(Number(item.value || 0))}
+                            />
+                          }
+                        />
+                        <Area
+                          type="monotone"
+                          dataKey="skor"
+                          name="Skor"
+                          stroke="url(#ratingLineGrad)"
+                          strokeWidth={3}
+                          fill="url(#ratingAreaGrad)"
+                          dot={{ r: 4, fill: '#0F172A', stroke: '#38BDF8', strokeWidth: 2 }}
+                          activeDot={{ r: 7, fill: '#A855F7', stroke: '#FFFFFF', strokeWidth: 2 }}
+                        />
+                      </AreaChart>
+                    </ResponsiveContainer>
+                  )}
                 </div>
               </section>
 
@@ -1768,17 +2154,56 @@ export default function App() {
                 </p>
               </section>
 
-              <section className={`rounded-3xl p-4 border ${cardCls}`}>
-                <h3 className="text-xs font-bold mb-2">Cashflow Tahunan ({selectedYear})</h3>
-                <div className="h-48 w-full">
+              <section className={`rounded-3xl p-4 border space-y-3 ${cardCls}`}>
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-xs font-extrabold">Cashflow Tahunan ({selectedYear})</h3>
+                    <p className={`text-[10px] ${mutedCls}`}>Perbandingan arus masuk & keluar bulanan</p>
+                  </div>
+                  <div className="flex items-center gap-2 text-[10px] font-bold">
+                    <span className="flex items-center gap-1 text-emerald-500">
+                      <span className="w-2 h-2 rounded-full bg-emerald-500" /> Masuk
+                    </span>
+                    <span className="flex items-center gap-1 text-rose-500">
+                      <span className="w-2 h-2 rounded-full bg-rose-500" /> Keluar
+                    </span>
+                  </div>
+                </div>
+                <div className="h-52 w-full">
                   <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={yearlyStats.monthly}>
-                      <CartesianGrid strokeDasharray="3 3" stroke={dark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.08)'} />
-                      <XAxis dataKey="month" tick={{ fontSize: 9, fill: dark ? '#94A3B8' : '#64748B' }} />
-                      <YAxis tick={{ fontSize: 9, fill: dark ? '#94A3B8' : '#64748B' }} width={34} tickFormatter={(v: number) => (v >= 1000000 ? `${(v / 1000000).toFixed(1)}jt` : v >= 1000 ? `${Math.round(v / 1000)}rb` : String(v))} />
-                      <Tooltip formatter={(v: number) => formatRupiah(v)} />
-                      <Bar dataKey="masuk" fill="#10B981" radius={[4, 4, 0, 0]} />
-                      <Bar dataKey="keluar" fill="#F43F5E" radius={[4, 4, 0, 0]} />
+                    <BarChart data={yearlyStats.monthly} margin={{ top: 8, right: 6, left: -6, bottom: 0 }} barGap={3}>
+                      <defs>
+                        <linearGradient id="barMasukGrad" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="#34D399" />
+                          <stop offset="100%" stopColor="#059669" />
+                        </linearGradient>
+                        <linearGradient id="barKeluarGrad" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="#FB7185" />
+                          <stop offset="100%" stopColor="#E11D48" />
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid strokeDasharray="4 4" vertical={false} stroke={dark ? 'rgba(255,255,255,0.07)' : 'rgba(15,23,42,0.07)'} />
+                      <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fontSize: 9, fill: dark ? '#94A3B8' : '#64748B' }} />
+                      <YAxis
+                        axisLine={false}
+                        tickLine={false}
+                        tick={{ fontSize: 9, fill: dark ? '#94A3B8' : '#64748B' }}
+                        width={40}
+                        tickFormatter={(v: number) => (v >= 1000000 ? `${(v / 1000000).toFixed(1)}jt` : v >= 1000 ? `${Math.round(v / 1000)}rb` : String(v))}
+                      />
+                      <Tooltip
+                        cursor={{ fill: dark ? 'rgba(255,255,255,0.05)' : 'rgba(15,23,42,0.04)', radius: 8 }}
+                        content={
+                          <ModernChartTooltip
+                            dark={dark}
+                            showNet
+                            labelPrefix={`Bulan `}
+                            valueFormatter={(v) => formatRupiah(v)}
+                          />
+                        }
+                      />
+                      <Bar dataKey="masuk" name="Pemasukan" fill="url(#barMasukGrad)" radius={[6, 6, 0, 0]} maxBarSize={18} />
+                      <Bar dataKey="keluar" name="Pengeluaran" fill="url(#barKeluarGrad)" radius={[6, 6, 0, 0]} maxBarSize={18} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
@@ -2183,8 +2608,27 @@ function BudgetForm({ budget, goal, inputCls, grad, onSubmit }: { budget: number
   const [title, setTitle] = useState(goal.title);
   const [target, setTarget] = useState(String(goal.target));
   const [current, setCurrent] = useState(String(goal.current));
+  const [quickStep, setQuickStep] = useState(String(goal.quickStep || 25000));
+
+  const parsedTarget = Math.max(0, Number(target) || 0);
+  const parsedCurrent = Math.max(0, Number(current) || 0);
+  const parsedStep = Math.max(1000, Number(quickStep) || 25000);
+  const remaining = Math.max(0, parsedTarget - parsedCurrent);
+  const estCount = remaining > 0 ? Math.ceil(remaining / parsedStep) : 0;
+
   return (
-    <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); onSubmit(Number(b) || 0, { title: title.trim() || 'Target Tabungan', target: Number(target) || 0, current: Number(current) || 0 }); }}>
+    <form
+      className="space-y-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSubmit(Number(b) || 0, {
+          title: title.trim() || 'Target Tabungan',
+          target: parsedTarget,
+          current: parsedCurrent,
+          quickStep: parsedStep,
+        });
+      }}
+    >
       <div>
         <label className="text-[11px] font-bold">Batas Budget Pengeluaran / Bulan (Rp)</label>
         <input type="number" min={0} value={b} onChange={(e) => setB(e.target.value)} className={`mt-1 w-full px-3.5 py-2.5 rounded-2xl text-sm border ${inputCls}`} />
@@ -2202,6 +2646,42 @@ function BudgetForm({ budget, goal, inputCls, grad, onSubmit }: { budget: number
           <label className="text-[11px] font-bold">Target (Rp)</label>
           <input type="number" min={0} value={target} onChange={(e) => setTarget(e.target.value)} className={`mt-1 w-full px-3 py-2 rounded-2xl text-xs border ${inputCls}`} />
         </div>
+      </div>
+      <div className="space-y-1.5">
+        <label className="text-[11px] font-bold block">Nominal Tambah Cepat Tabungan (Rp)</label>
+        <input
+          type="number"
+          min={1000}
+          step={1000}
+          value={quickStep}
+          onChange={(e) => setQuickStep(e.target.value)}
+          placeholder="Contoh: 25000"
+          className={`w-full px-3.5 py-2 rounded-2xl text-xs font-bold tabular-nums border ${inputCls}`}
+        />
+        <div className="flex flex-wrap gap-1.5 pt-0.5">
+          {[10000, 20000, 25000, 50000, 100000].map((val) => {
+            const active = Number(quickStep) === val;
+            return (
+              <button
+                key={val}
+                type="button"
+                onClick={() => setQuickStep(String(val))}
+                className={`px-2.5 py-1 rounded-xl text-[10px] font-bold border transition ${
+                  active
+                    ? 'bg-emerald-500 text-white border-emerald-500'
+                    : 'border-slate-500/30 opacity-80 hover:opacity-100'
+                }`}
+              >
+                +{formatCompactStep(val)}
+              </button>
+            );
+          })}
+        </div>
+        <p className="text-[10px] opacity-70 pt-0.5">
+          {remaining === 0
+            ? 'Target tabungan sudah tercapai!'
+            : `Ritme +${formatRupiah(parsedStep)} · sisa ${formatRupiah(remaining)} (~${estCount}x nabung stabil)`}
+        </p>
       </div>
       <button type="submit" className={`w-full py-3 rounded-2xl bg-gradient-to-r ${grad} text-white text-sm font-bold`}>Simpan Pengaturan Keuangan</button>
     </form>
