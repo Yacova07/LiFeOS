@@ -244,10 +244,6 @@ function copyTextFallback(text: string): boolean {
 }
 
 function createSeedData(): LifeOSData {
-  const today = getTodayISO(0);
-  const yesterday = getTodayISO(-1);
-  const yr = getCurrentYear();
-  const ym = `${yr}-${String(new Date().getMonth() + 1).padStart(2, '0')}`;
   return {
     accent: 'indigo',
     appearance: { mode: 'dark', density: 'comfortable', corners: 'rounded' },
@@ -258,137 +254,21 @@ function createSeedData(): LifeOSData {
       logoEmoji: '🚀',
       logoImage: '',
     },
-    monthlyBudget: 2500000,
+    monthlyBudget: 0,
     savingGoal: {
-      title: 'Dana Darurat & Upgrade Gadget',
-      target: 15000000,
-      current: 6800000,
+      title: 'Target Tabungan',
+      target: 0,
+      current: 0,
       quickStep: 25000,
     },
-    habits: [
-      { id: uid('h'), title: 'Minum 2L Air', icon: '💧', streak: 5, lastDoneDate: today },
-      { id: uid('h'), title: 'Coding 1 Jam', icon: '💻', streak: 4, lastDoneDate: yesterday },
-      { id: uid('h'), title: 'Baca 15 Menit', icon: '📚', streak: 3, lastDoneDate: yesterday },
-      { id: uid('h'), title: 'Olahraga Ringan', icon: '🏃', streak: 2, lastDoneDate: null },
-    ],
-    notes: [
-      {
-        id: uid('n'),
-        title: 'Ide Fitur & Proyek Berikutnya',
-        category: 'Ide',
-        content: 'Catat semua ide kreatif di sini agar tidak hilang saat tiba-tiba terpikir.',
-        pinned: true,
-        date: today,
-      },
-      {
-        id: uid('n'),
-        title: 'Cerita Singkat Hari Ini',
-        category: 'Cerita',
-        content: 'Berhasil merakit dan memasang aplikasi sendiri di HP Android!',
-        pinned: false,
-        date: today,
-      },
-    ],
-    tasks: [
-      {
-        id: uid('t'),
-        title: 'Pahami arsitektur React + TypeScript + Zustand',
-        category: 'Belajar',
-        priority: 'Tinggi',
-        date: today,
-        time: '09:00',
-        note: 'Konsep yang sama langsung dipakai di React Native (Expo) untuk iOS & Android.',
-        done: true,
-      },
-      {
-        id: uid('t'),
-        title: 'Rancang fitur analitik keuangan & budget bulanan',
-        category: 'Project',
-        priority: 'Tinggi',
-        date: today,
-        time: '14:00',
-        note: 'Gunakan komponen grafik responsif dari Recharts.',
-        done: false,
-      },
-      {
-        id: uid('t'),
-        title: 'Olahraga ringan 30 menit sore ini',
-        category: 'Kesehatan',
-        priority: 'Sedang',
-        date: today,
-        time: '17:00',
-        note: 'Jaga konsistensi energi harian.',
-        done: false,
-      },
-      {
-        id: uid('t'),
-        title: 'Evaluasi pengeluaran harian sebelum tidur',
-        category: 'Pribadi',
-        priority: 'Rendah',
-        date: today,
-        time: '21:00',
-        note: '',
-        done: false,
-      },
-    ],
-    transactions: [
-      { id: uid('f'), type: 'income', amount: 4500000, title: 'Gaji / Uang Saku Bulanan', category: 'Gaji', date: `${ym}-01` },
-      { id: uid('f'), type: 'income', amount: 1500000, title: 'Freelance Aplikasi Mobile', category: 'Freelance', date: `${ym}-10` },
-      { id: uid('f'), type: 'expense', amount: 650000, title: 'Makan & Kopi Mingguan', category: 'Makan', date: `${ym}-05` },
-      { id: uid('f'), type: 'expense', amount: 240000, title: 'Bensin & Transport', category: 'Transport', date: `${ym}-08` },
-      { id: uid('f'), type: 'expense', amount: 600000, title: 'Tabungan / Investasi Rutin', category: 'Investasi', date: `${ym}-12` },
-      { id: uid('f'), type: 'expense', amount: 190000, title: 'Langganan Cloud & Musik', category: 'Hiburan', date: today },
-    ],
-    ratings: [
-      { id: uid('r'), date: getTodayISO(-4), score: 7, mood: 'Fokus', tags: ['Coding', 'Belajar'], note: 'Mulai nyaman dengan TypeScript.' },
-      { id: uid('r'), date: getTodayISO(-3), score: 8, mood: 'Produktif', tags: ['Deep Work', 'Olahraga'], note: 'Target harian tercapai semua.' },
-      { id: uid('r'), date: getTodayISO(-2), score: 6, mood: 'Lelah', tags: ['Istirahat'], note: 'Istirahat cukup agar besok segar.' },
-      { id: uid('r'), date: getTodayISO(-1), score: 9, mood: 'Bahagia', tags: ['Coding', 'Nongkrong'], note: 'Demo aplikasi berjalan mulus!' },
-      { id: uid('r'), date: today, score: 8, mood: 'Produktif', tags: ['Coding', 'Belajar'], note: 'Upgrade LifeOS ke versi maksimal!' },
-    ],
-    projects: [
-      {
-        id: uid('p'),
-        title: 'LifeOS Max — Modern Stack (TS + Zustand)',
-        type: 'Coding',
-        status: 'Progress',
-        progress: 92,
-        tags: ['React', 'TypeScript', 'Zustand', 'Recharts'],
-        year: yr,
-        date: today,
-        note: 'Arsitektur lintas-platform dengan Habit, Focus Timer, Budget, Export/Import & Annual Review.',
-      },
-      {
-        id: uid('p'),
-        title: 'Desain Sistem UI Bento Mobile',
-        type: 'Desain',
-        status: 'Selesai',
-        progress: 100,
-        tags: ['UI/UX', 'Tailwind', 'Design Token'],
-        year: yr,
-        date: `${ym}-04`,
-        note: 'Mendukung tema gelap/terang + 4 pilihan warna aksen modern.',
-      },
-      {
-        id: uid('p'),
-        title: 'Produk Digital Template Keuangan',
-        type: 'Bisnis',
-        status: 'Ide',
-        progress: 30,
-        tags: ['Research', 'Monetisasi'],
-        year: yr,
-        date: `${ym}-09`,
-        note: 'Riset kebutuhan mahasiswa & pekerja muda.',
-      },
-    ],
-    milestones: [
-      { id: uid('m'), year: yr, month: 'Jan', title: 'Disiplin mencatat tugas & cashflow tiap hari', category: 'Keuangan', note: 'Kebiasaan kecil berdampak besar.' },
-      { id: uid('m'), year: yr, month: 'Jun', title: 'Menyelesaikan 2 project portofolio modern', category: 'Karir', note: 'Meningkatkan jam terbang fullstack.' },
-      { id: uid('m'), year: yr, month: 'Des', title: 'Menguasai fondasi React, TypeScript & Zustand', category: 'Skill', note: 'Siap membangun aplikasi Android/iOS dengan Expo!' },
-    ],
-    yearlyNotes: {
-      [yr]: 'Tahun ini fokus membangun fondasi engineering modern (React, TypeScript, State Management), konsisten finansial, dan mendokumentasikan semua karya.',
-    },
+    habits: [],
+    notes: [],
+    tasks: [],
+    transactions: [],
+    ratings: [],
+    projects: [],
+    milestones: [],
+    yearlyNotes: {},
   };
 }
 
@@ -481,7 +361,6 @@ interface LifeOSStore extends LifeOSData {
   deleteMilestone: (id: string) => void;
   setYearlyNote: (year: number, note: string) => void;
   importData: (data: LifeOSData) => void;
-  resetDemo: () => void;
   clearAll: () => void;
 }
 
@@ -733,12 +612,6 @@ const useLifeOSStore = create<LifeOSStore>((set) => ({
       return data;
     }),
 
-  resetDemo: () =>
-    set(() => {
-      const seed = createSeedData();
-      savePersistedData(seed);
-      return seed;
-    }),
 
   clearAll: () =>
     set((s) => {
@@ -850,9 +723,46 @@ export default function App() {
   const todayRating = store.ratings.find((r) => r.date === todayISO);
   const [ratingScore, setRatingScore] = useState(todayRating ? todayRating.score : 8);
   const [ratingMood, setRatingMood] = useState(todayRating ? todayRating.mood : 'Produktif');
-  const [ratingTags, setRatingTags] = useState<string[]>(todayRating ? todayRating.tags : ['Coding', 'Belajar']);
+  const [ratingTags, setRatingTags] = useState<string[]>(todayRating ? todayRating.tags : []);
+  const [customTagInput, setCustomTagInput] = useState('');
+  const [savedRatingTags, setSavedRatingTags] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem('lifeos_custom_rating_tags_v1');
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string' && x.trim().length > 0) : [];
+    } catch {
+      return [];
+    }
+  });
   const [ratingDate, setRatingDate] = useState(todayISO);
   const [ratingNote, setRatingNote] = useState(todayRating ? todayRating.note : '');
+
+  const persistSavedTags = (next: string[]) => {
+    setSavedRatingTags(next);
+    try {
+      localStorage.setItem('lifeos_custom_rating_tags_v1', JSON.stringify(next));
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const addCustomRatingTag = () => {
+    const clean = customTagInput.replace(/^#+/, '').trim();
+    if (!clean) return;
+    const existing = savedRatingTags.find((t) => t.toLowerCase() === clean.toLowerCase());
+    const finalTag = existing || clean;
+    if (!existing) {
+      persistSavedTags([...savedRatingTags, finalTag]);
+    }
+    setRatingTags((prev) => (prev.includes(finalTag) ? prev : [...prev, finalTag]));
+    setCustomTagInput('');
+  };
+
+  const removeSavedRatingTag = (tag: string) => {
+    persistSavedTags(savedRatingTags.filter((t) => t !== tag));
+    setRatingTags((prev) => prev.filter((t) => t !== tag));
+  };
 
   // Yearly note draft
   const [noteDraft, setNoteDraft] = useState(store.yearlyNotes[selectedYear] || '');
@@ -1851,15 +1761,77 @@ export default function App() {
                   ))}
                 </div>
 
-                <div className="flex flex-wrap gap-1.5">
-                  {['Coding', 'Belajar', 'Olahraga', 'Deep Work', 'Nongkrong', 'Istirahat'].map((tag) => {
-                    const active = ratingTags.includes(tag);
+                <div className="space-y-2">
+                  <div className="flex gap-1.5">
+                    <input
+                      value={customTagInput}
+                      onChange={(e) => setCustomTagInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          addCustomRatingTag();
+                        }
+                      }}
+                      placeholder="Buat #tag sendiri (tanpa template)..."
+                      className={`flex-1 min-w-0 px-3 py-1.5 rounded-xl text-[11px] border ${inputCls}`}
+                    />
+                    <button
+                      type="button"
+                      onClick={addCustomRatingTag}
+                      className={`px-3 py-1.5 rounded-xl text-[11px] font-bold text-white shrink-0 ${accentTheme.solid}`}
+                    >
+                      + Tambah
+                    </button>
+                  </div>
+                  {(() => {
+                    const mergedTags = Array.from(new Set([...savedRatingTags, ...ratingTags]));
+                    if (mergedTags.length === 0) {
+                      return (
+                        <p className={`text-[10px] ${mutedCls}`}>
+                          Belum ada tag. Tambahkan tag buatanmu sendiri di atas.
+                        </p>
+                      );
+                    }
                     return (
-                      <button key={tag} type="button" onClick={() => setRatingTags((prev) => (active ? prev.filter((x) => x !== tag) : [...prev, tag]))} className={`px-2.5 py-1 rounded-lg text-[10px] font-semibold border transition ${active ? 'border-emerald-500 bg-emerald-500/15 text-emerald-500' : (dark ? 'border-white/10 text-slate-400' : 'border-slate-200 text-slate-500')}`}>
-                        #{tag}
-                      </button>
+                      <div className="flex flex-wrap gap-1.5">
+                        {mergedTags.map((tag) => {
+                          const active = ratingTags.includes(tag);
+                          return (
+                            <div
+                              key={tag}
+                              className={`inline-flex items-center rounded-lg border text-[10px] font-semibold transition ${
+                                active
+                                  ? 'border-emerald-500 bg-emerald-500/15 text-emerald-500'
+                                  : dark
+                                  ? 'border-white/10 text-slate-300'
+                                  : 'border-slate-200 text-slate-600'
+                              }`}
+                            >
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setRatingTags((prev) =>
+                                    active ? prev.filter((x) => x !== tag) : [...prev, tag]
+                                  )
+                                }
+                                className="pl-2.5 pr-1 py-1"
+                              >
+                                #{tag}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => removeSavedRatingTag(tag)}
+                                aria-label={`Hapus tag ${tag}`}
+                                className="pr-2 pl-0.5 py-1 opacity-60 hover:opacity-100"
+                              >
+                                ×
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
                     );
-                  })}
+                  })()}
                 </div>
 
                 <input type="date" value={ratingDate} onChange={(e) => setRatingDate(e.target.value)} className={`w-full px-3 py-2 rounded-xl text-xs border ${inputCls}`} />
@@ -2223,7 +2195,7 @@ export default function App() {
                     : modal === 'budget' ? 'Atur Budget & Target Tabungan'
                     : modal === 'project' ? (editingProject ? 'Edit Project' : 'Rekam Project Baru')
                     : modal === 'milestone' ? 'Tambah Pencapaian Tahunan'
-                    : modal === 'guide' ? 'Arsitektur Generasi Sekarang'
+                    : modal === 'guide' ? 'Panduan Singkat LifeOS Max'
                     : 'Tema, Backup & Pengaturan'}
                 </h3>
                 <button onClick={() => setModal(null)} className={`w-8 h-8 rounded-full flex items-center justify-center ${dark ? 'bg-white/10' : 'bg-slate-100'}`}><X className="w-4 h-4" /></button>
@@ -2335,14 +2307,23 @@ export default function App() {
                 )}
                 {modal === 'guide' && (
                   <div className="space-y-2.5 text-xs">
+                    <div className={`rounded-2xl p-3 border ${cardCls}`}>
+                      <p className={`font-extrabold ${accentTheme.text}`}>Selamat datang di LifeOS Max</p>
+                      <p className={`mt-1 leading-relaxed ${mutedCls}`}>
+                        Aplikasi ini dimulai dari <strong>kosong bersih</strong> seperti buku catatan baru. Semua data tersimpan otomatis di HP kamu — tekan tombol <strong>+</strong> di pojok kanan bawah untuk mulai mencatat.
+                      </p>
+                    </div>
                     {[
-                      ['1. React + TypeScript (.tsx)', 'Menulis komponen deklaratif dengan tipe data ketat (Task, Habit, Transaction, SavingGoal, Project) sehingga bebas bug typo.'],
-                      ['2. Zustand Global Store', 'Manajemen state super ringan & modular di useLifeOSStore() dengan penyimpanan aman localStorage.'],
-                      ['3. Produktivitas Lengkap', 'Sudah dilengkapi Habit Tracker + Streak, Pomodoro Focus Timer (dengan chime Web Audio), Budget Warning, Saving Goal, & Export/Import JSON/CSV.'],
-                      ['4. Siap Naik ke App Store / Play Store', 'Pola ini langsung cocok diporting ke React Native (Expo) atau dibungkus Capacitor tanpa menulis ulang logika bisnis.'],
+                      ['✅ Tugas (Hari Ini)', 'Tulis daftar kerjaan, isi jamnya agar notifikasi HP mengingatkan tepat waktu. Pakai tombol Fokus untuk timer belajar/kerja yang bebas diatur menit & detiknya.'],
+                      ['💰 Uang (Keuangan)', 'Catat pemasukan & pengeluaran — titik ribuan muncul otomatis (mis. ketik 10000 jadi 10.000). Atur batas budget & nominal nabung cepat lewat tombol Atur.'],
+                      ['📖 Catatan', 'Simpan ide, jurnal, atau cerita cepat supaya tidak lupa. Bisa disematkan (pin) dan dicari kapan saja.'],
+                      ['⭐ Rating Harian', 'Nilai harimu dari 1–10, pilih mood, dan buat #tag kamu sendiri sesuai aktivitas yang ingin dipantau.'],
+                      ['🗂️ Project', 'Catat karya, tugas kuliah, bisnis, atau hobi apa pun. Jenis project bisa kamu ketik bebas, lengkap dengan slider progress.'],
+                      ['🏆 Tahun', 'Ringkasan otomatis pencapaian, grafik uang masuk-keluar, dan catatan tahunan. Tahun baru akan bertambah sendiri mengikuti kalender HP.'],
+                      ['🔔 Tips Penting', 'Buka menu Pengaturan (ikon slider kanan atas) untuk mengganti nama/logo, mengaktifkan izin notifikasi & nada dering, serta Backup data ke JSON agar aman.'],
                     ].map(([t, d]) => (
                       <div key={t} className={`rounded-2xl p-3 border ${cardCls}`}>
-                        <p className={`font-extrabold ${accentTheme.text}`}>{t}</p>
+                        <p className="font-extrabold">{t}</p>
                         <p className={`mt-1 leading-relaxed ${mutedCls}`}>{d}</p>
                       </div>
                     ))}
@@ -2544,9 +2525,6 @@ export default function App() {
                     </button>
                     <button onClick={handleExportCSV} className={`w-full py-3 rounded-2xl border text-xs font-bold flex items-center justify-center gap-2 ${cardCls}`}>
                       <Download className="w-4 h-4" /> Export Keuangan ke CSV
-                    </button>
-                    <button onClick={() => { store.resetDemo(); setModal(null); notify('Data contoh dimuat ulang', 'info'); }} className="w-full py-3 rounded-2xl bg-amber-500/15 text-amber-500 text-xs font-bold flex items-center justify-center gap-2">
-                      <RotateCcw className="w-4 h-4" /> Reset ke Data Contoh
                     </button>
                     <button onClick={() => { store.clearAll(); setModal(null); notify('Semua data dikosongkan', 'info'); }} className="w-full py-3 rounded-2xl bg-rose-500/15 text-rose-500 text-xs font-bold flex items-center justify-center gap-2">
                       <Trash2 className="w-4 h-4" /> Kosongkan Semua Data
@@ -2771,19 +2749,23 @@ function BudgetForm({ budget, goal, inputCls, grad, onSubmit }: { budget: number
 
 function ProjectForm({ initial, defaultYear, inputCls, grad, onSubmit }: { initial?: Project; defaultYear: number; inputCls: string; grad: string; onSubmit: (p: Omit<Project, 'id' | 'date'>) => void }) {
   const [title, setTitle] = useState(initial?.title || '');
-  const [type, setType] = useState(initial?.type || 'Coding');
+  const [type, setType] = useState(initial?.type || '');
   const [status, setStatus] = useState<ProjectStatus>(initial?.status || 'Progress');
   const [progress, setProgress] = useState(initial?.progress ?? 20);
   const [year, setYear] = useState(initial?.year ?? defaultYear);
   const [tags, setTags] = useState(initial?.tags.join(', ') || '');
   const [note, setNote] = useState(initial?.note || '');
   return (
-    <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (title.trim()) onSubmit({ title: title.trim(), type, status, progress, year, tags: tags.split(',').map((s) => s.trim()).filter(Boolean), note: note.trim() }); }}>
+    <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (title.trim()) onSubmit({ title: title.trim(), type: type.trim() || 'Umum', status, progress, year, tags: tags.split(',').map((s) => s.trim()).filter(Boolean), note: note.trim() }); }}>
       <input required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Nama project / karya..." className={`w-full px-3.5 py-2.5 rounded-2xl text-sm border ${inputCls}`} />
       <div className="grid grid-cols-2 gap-2.5">
-        <select value={type} onChange={(e) => setType(e.target.value)} className={`px-3 py-2.5 rounded-2xl text-xs border ${inputCls}`}>
-          {['Coding', 'Desain', 'Riset', 'Bisnis', 'Konten', 'Lainnya'].map((t) => <option key={t} value={t}>{t}</option>)}
-        </select>
+        <input
+          type="text"
+          value={type}
+          onChange={(e) => setType(e.target.value)}
+          placeholder="Jenis (mis. Kuliah, Musik...)"
+          className={`px-3 py-2.5 rounded-2xl text-xs border ${inputCls}`}
+        />
         <select value={status} onChange={(e) => setStatus(e.target.value as ProjectStatus)} className={`px-3 py-2.5 rounded-2xl text-xs border ${inputCls}`}>
           {(['Ide', 'Progress', 'Review', 'Selesai'] as const).map((s) => <option key={s} value={s}>{s}</option>)}
         </select>
