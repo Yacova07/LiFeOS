@@ -1,0 +1,1242 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="LifeOS Max" />
+<meta name="mobile-web-app-capable" content="yes" />
+<title>LifeOS Max — iPad Edition</title>
+<style>
+  /* Pure legacy-safe CSS (iOS 9.3.5 / Safari 9 compatible: no CSS vars, no grid, no flex-gap, no backdrop-filter) */
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif;
+    background-color: #09090b; color: #f4f4f5;
+    font-size: 15px; line-height: 1.45;
+    -webkit-text-size-adjust: 100%;
+  }
+  body.light { background-color: #f1f5f9; color: #0f172a; }
+
+  .app-shell {
+    max-width: 720px; margin: 0 auto; min-height: 100vh;
+    padding: 16px 16px 96px 16px;
+  }
+
+  /* Header */
+  .header {
+    display: table; width: 100%; margin-bottom: 14px;
+    padding: 12px 14px; border-radius: 18px;
+    background-color: #121216; border: 1px solid #27272a;
+  }
+  body.light .header { background-color: #ffffff; border-color: #e2e8f0; }
+  .header-left, .header-right { display: table-cell; vertical-align: middle; }
+  .header-right { text-align: right; white-space: nowrap; }
+  .brand-row { display: table; }
+  .logo-box {
+    display: table-cell; width: 40px; height: 40px;
+    border-radius: 12px; vertical-align: middle; text-align: center;
+    background: -webkit-linear-gradient(135deg, #2563eb, #06b6d4, #10b981);
+    background: linear-gradient(135deg, #2563eb, #06b6d4, #10b981);
+  }
+  .brand-text { display: table-cell; vertical-align: middle; padding-left: 10px; }
+  .brand-title { font-size: 18px; font-weight: 800; margin: 0; line-height: 1.15; }
+  .brand-accent { color: #38bdf8; }
+  body.light .brand-accent { color: #0284c7; }
+  .brand-sub { font-size: 11px; color: #a1a1aa; margin-top: 2px; }
+  body.light .brand-sub { color: #64748b; }
+
+  .icon-btn {
+    display: inline-block; width: 38px; height: 38px; line-height: 36px;
+    text-align: center; border-radius: 12px; font-size: 16px;
+    background-color: #1f1f24; color: #f4f4f5; border: 1px solid #3f3f46;
+    margin-left: 6px; padding: 0; cursor: pointer;
+  }
+  body.light .icon-btn { background-color: #f8fafc; color: #0f172a; border-color: #cbd5e1; }
+
+  /* Cards */
+  .card {
+    background-color: #121216; border: 1px solid #27272a;
+    border-radius: 18px; padding: 14px; margin-bottom: 12px;
+  }
+  body.light .card { background-color: #ffffff; border-color: #e2e8f0; }
+
+  .hero-card {
+    border: 0; border-radius: 20px; padding: 18px; margin-bottom: 12px; color: #ffffff;
+    background: -webkit-linear-gradient(135deg, #1d4ed8, #0284c7, #6d28d9);
+    background: linear-gradient(135deg, #1d4ed8, #0284c7, #6d28d9);
+  }
+  .hero-card.money {
+    background: -webkit-linear-gradient(135deg, #065f46, #0284c7, #1e3a8a);
+    background: linear-gradient(135deg, #065f46, #0284c7, #1e3a8a);
+  }
+
+  .card-title { font-size: 13px; font-weight: 800; margin: 0 0 8px 0; }
+  .muted { color: #a1a1aa; font-size: 12px; }
+  body.light .muted { color: #64748b; }
+  .tiny { font-size: 11px; color: #a1a1aa; }
+  body.light .tiny { color: #64748b; }
+  .big-num { font-size: 26px; font-weight: 800; margin: 4px 0; letter-spacing: -0.5px; }
+
+  /* Progress bar */
+  .progress-track {
+    width: 100%; height: 9px; border-radius: 99px; overflow: hidden;
+    background-color: #27272a; margin: 8px 0;
+  }
+  body.light .progress-track { background-color: #e2e8f0; }
+  .hero-card .progress-track { background-color: rgba(255,255,255,0.28); }
+  .progress-fill {
+    height: 100%; border-radius: 99px;
+    background: -webkit-linear-gradient(left, #38bdf8, #34d399);
+    background: linear-gradient(to right, #38bdf8, #34d399);
+  }
+  .progress-fill.warn { background: #f59e0b; }
+  .progress-fill.danger { background: #f43f5e; }
+  .hero-card .progress-fill { background: #ffffff; }
+
+  /* Layout helpers (legacy-safe table/inline-block) */
+  .row { display: table; width: 100%; }
+  .col-left { display: table-cell; vertical-align: middle; text-align: left; }
+  .col-right { display: table-cell; vertical-align: middle; text-align: right; }
+  .grid-2 { width: 100%; font-size: 0; }
+  .grid-2 > .cell { display: inline-block; width: 49%; vertical-align: top; font-size: 14px; }
+  .grid-2 > .cell:first-child { margin-right: 2%; }
+  .grid-3 { width: 100%; font-size: 0; }
+  .grid-3 > .cell { display: inline-block; width: 32%; vertical-align: top; font-size: 14px; margin-right: 2%; }
+  .grid-3 > .cell:last-child { margin-right: 0; }
+
+  .stat-box {
+    background-color: #18181c; border: 1px solid #27272a;
+    border-radius: 14px; padding: 10px 12px; margin-bottom: 10px;
+  }
+  body.light .stat-box { background-color: #f8fafc; border-color: #e2e8f0; }
+  .stat-val { font-size: 16px; font-weight: 800; margin-top: 3px; }
+  .green { color: #34d399; }
+  body.light .green { color: #059669; }
+  .red { color: #fb7185; }
+  body.light .red { color: #e11d48; }
+  .amber { color: #fbbf24; }
+  body.light .amber { color: #d97706; }
+  .cyan { color: #38bdf8; }
+  body.light .cyan { color: #0284c7; }
+
+  /* Buttons & Pills */
+  .btn {
+    display: inline-block; padding: 9px 14px; border-radius: 12px;
+    font-size: 12px; font-weight: 700; border: 1px solid #3f3f46;
+    background-color: #1f1f24; color: #f4f4f5; cursor: pointer;
+    text-align: center;
+  }
+  body.light .btn { background-color: #f1f5f9; color: #0f172a; border-color: #cbd5e1; }
+  .btn-primary {
+    border: 0; color: #ffffff;
+    background: -webkit-linear-gradient(135deg, #0284c7, #6366f1);
+    background: linear-gradient(135deg, #0284c7, #6366f1);
+  }
+  .btn-green { border: 0; background-color: #059669; color: #ffffff; }
+  .btn-red { border: 0; background-color: #e11d48; color: #ffffff; }
+  .btn-block { display: block; width: 100%; padding: 12px; font-size: 14px; }
+  .btn-sm { padding: 6px 10px; font-size: 11px; border-radius: 10px; }
+
+  .pill {
+    display: inline-block; padding: 6px 11px; border-radius: 99px;
+    font-size: 11px; font-weight: 700; margin: 0 5px 6px 0;
+    background-color: #1f1f24; color: #d4d4d8; border: 1px solid #27272a;
+    cursor: pointer;
+  }
+  body.light .pill { background-color: #ffffff; color: #334155; border-color: #cbd5e1; }
+  .pill.active { background-color: #0284c7; color: #ffffff; border-color: #0284c7; }
+  .pill.tag-active { background-color: #064e3b; color: #34d399; border-color: #10b981; }
+  body.light .pill.tag-active { background-color: #d1fae5; color: #047857; border-color: #10b981; }
+
+  .badge {
+    display: inline-block; padding: 2px 7px; border-radius: 8px;
+    font-size: 10px; font-weight: 700; margin-right: 4px;
+    background-color: #27272a; color: #d4d4d8;
+  }
+  body.light .badge { background-color: #e2e8f0; color: #334155; }
+  .badge-high { background-color: #4c0519; color: #fda4af; }
+  body.light .badge-high { background-color: #ffe4e6; color: #be123c; }
+  .badge-mid { background-color: #451a03; color: #fcd34d; }
+  body.light .badge-mid { background-color: #fef3c7; color: #b45309; }
+  .badge-low { background-color: #064e3b; color: #6ee7b7; }
+  body.light .badge-low { background-color: #d1fae5; color: #047857; }
+
+  /* Inputs */
+  .field { margin-bottom: 10px; }
+  .label { display: block; font-size: 11px; font-weight: 700; margin-bottom: 4px; color: #d4d4d8; }
+  body.light .label { color: #334155; }
+  .input, .select, .textarea {
+    width: 100%; padding: 10px 12px; border-radius: 12px;
+    border: 1px solid #3f3f46; background-color: #18181c; color: #f4f4f5;
+    font-size: 14px; font-family: inherit;
+    -webkit-appearance: none;
+  }
+  body.light .input, body.light .select, body.light .textarea {
+    background-color: #f8fafc; color: #0f172a; border-color: #cbd5e1;
+  }
+  .rupiah-wrap { position: relative; }
+  .rupiah-prefix {
+    position: absolute; left: 12px; top: 10px;
+    font-size: 13px; font-weight: 800; color: #a1a1aa;
+  }
+  .rupiah-input { padding-left: 36px; font-weight: 800; }
+
+  /* List items */
+  .item {
+    border: 1px solid #27272a; background-color: #18181c;
+    border-radius: 14px; padding: 11px 12px; margin-bottom: 8px;
+  }
+  body.light .item { background-color: #f8fafc; border-color: #e2e8f0; }
+  .item-done { opacity: 0.6; }
+  .item-done .item-title { text-decoration: line-through; }
+  .item-title { font-size: 14px; font-weight: 700; margin: 0 0 3px 0; }
+  .check-btn {
+    display: inline-block; width: 26px; height: 26px; line-height: 24px;
+    border-radius: 99px; border: 2px solid #52525b; text-align: center;
+    background: transparent; color: #ffffff; font-size: 13px; font-weight: 800;
+    cursor: pointer; padding: 0; margin-right: 10px; vertical-align: top;
+  }
+  .check-btn.checked { background-color: #10b981; border-color: #10b981; }
+
+  /* Simple CSS Bar Chart (100% iOS 9 safe) */
+  .bar-row { margin-bottom: 8px; }
+  .bar-meta { display: table; width: 100%; font-size: 11px; margin-bottom: 3px; }
+  .bar-track { height: 10px; background-color: #27272a; border-radius: 99px; overflow: hidden; }
+  body.light .bar-track { background-color: #e2e8f0; }
+  .bar-fill { height: 100%; border-radius: 99px; background-color: #38bdf8; }
+
+  .score-chart { display: table; width: 100%; height: 110px; table-layout: fixed; }
+  .score-col { display: table-cell; vertical-align: bottom; text-align: center; padding: 0 2px; }
+  .score-bar { width: 70%; margin: 0 auto; border-radius: 6px 6px 2px 2px; background-color: #8b5cf6; }
+  .score-lbl { font-size: 9px; color: #a1a1aa; margin-top: 4px; }
+
+  /* Bottom Navigation */
+  .nav {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
+    background-color: #0e0e12; border-top: 1px solid #27272a;
+    padding: 6px 4px 10px 4px;
+  }
+  body.light .nav { background-color: #ffffff; border-top-color: #e2e8f0; }
+  .nav-inner { max-width: 720px; margin: 0 auto; display: table; width: 100%; table-layout: fixed; }
+  .nav-btn {
+    display: table-cell; text-align: center; background: transparent;
+    border: 0; color: #a1a1aa; font-size: 11px; font-weight: 700;
+    padding: 4px 2px; cursor: pointer;
+  }
+  .nav-btn.active { color: #38bdf8; }
+  body.light .nav-btn.active { color: #0284c7; }
+  .nav-ico { display: block; font-size: 17px; margin-bottom: 2px; }
+
+  /* FAB */
+  .fab {
+    position: fixed; right: 20px; bottom: 78px; z-index: 35;
+    width: 54px; height: 54px; border-radius: 18px; border: 0;
+    font-size: 28px; line-height: 54px; text-align: center; color: #ffffff;
+    background: -webkit-linear-gradient(135deg, #0284c7, #6366f1);
+    background: linear-gradient(135deg, #0284c7, #6366f1);
+    box-shadow: 0 8px 20px rgba(2,132,199,0.4); cursor: pointer; padding: 0;
+  }
+
+  /* Modal */
+  .modal-bg {
+    position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 60;
+    background-color: rgba(0,0,0,0.7); padding: 20px 14px; overflow-y: auto;
+  }
+  .modal-box {
+    max-width: 520px; margin: 20px auto; border-radius: 20px;
+    background-color: #121216; border: 1px solid #3f3f46; padding: 16px;
+  }
+  body.light .modal-box { background-color: #ffffff; border-color: #cbd5e1; }
+  .toast {
+    position: fixed; top: 16px; left: 50%; width: 290px; margin-left: -145px;
+    z-index: 80; padding: 10px 14px; border-radius: 14px; text-align: center;
+    background-color: #065f46; color: #ecfdf5; font-size: 12px; font-weight: 700;
+    border: 1px solid #10b981;
+  }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <!-- Header -->
+  <div class="header">
+    <div class="header-left">
+      <div class="brand-row">
+        <div class="logo-box" id="logoBtn">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" style="vertical-align:middle;">
+            <path d="M6.1 14.5A6.7 6.7 0 0 1 13.5 5.3" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/>
+            <path d="M17.9 9.5A6.7 6.7 0 0 1 10.5 18.7" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/>
+            <path d="M5.2 18.8L15.4 8.6" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"/>
+            <path d="M12.0 7.8L17.0 7.0L16.2 12.0Z" fill="#ffffff"/>
+            <circle cx="19.4" cy="4.6" r="1.45" fill="#ffffff"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <div class="brand-title"><span id="hdrName">LifeOS</span> <span class="brand-accent" id="hdrSuffix">Max</span></div>
+          <div class="brand-sub" id="hdrDate">iPad Ready · Offline Storage</div>
+        </div>
+      </div>
+    </div>
+    <div class="header-right">
+      <button type="button" class="icon-btn" id="btnGuide" title="Panduan">?</button>
+      <button type="button" class="icon-btn" id="btnSettings" title="Pengaturan">⚙</button>
+      <button type="button" class="icon-btn" id="btnTheme" title="Tema">☀</button>
+    </div>
+  </div>
+
+  <!-- Tab Container -->
+  <div id="viewContainer"></div>
+</div>
+
+<button type="button" class="fab" id="btnFab">+</button>
+
+<!-- Bottom Nav -->
+<div class="nav">
+  <div class="nav-inner" id="navBar">
+    <button type="button" class="nav-btn active" data-tab="today"><span class="nav-ico">☑</span>Tugas</button>
+    <button type="button" class="nav-btn" data-tab="finance"><span class="nav-ico">💰</span>Uang</button>
+    <button type="button" class="nav-btn" data-tab="notes"><span class="nav-ico">📖</span>Catatan</button>
+    <button type="button" class="nav-btn" data-tab="rating"><span class="nav-ico">⭐</span>Rating</button>
+    <button type="button" class="nav-btn" data-tab="projects"><span class="nav-ico">🗂</span>Project</button>
+    <button type="button" class="nav-btn" data-tab="yearly"><span class="nav-ico">🏆</span>Tahun</button>
+  </div>
+</div>
+
+<div id="modalHost" class="hidden"></div>
+<div id="toastBox" class="toast hidden"></div>
+
+<script>
+/* Strict ES5 JavaScript — 100% compatible with iPad iOS 9.3.5 (Safari 9) */
+(function () {
+  var STORAGE_KEY = 'lifeos_ipad_legacy_v1';
+  var TAGS_KEY = 'lifeos_ipad_custom_tags_v1';
+
+  var activeTab = 'today';
+  var taskFilter = 'all';
+  var finFilter = 'all';
+  var noteFilter = 'all';
+  var selectedYear = new Date().getFullYear();
+  var showTimer = false;
+  var timerTotal = 25 * 60;
+  var timerLeft = 25 * 60;
+  var timerHandle = null;
+  var timerRunning = false;
+
+  var rScore = 8;
+  var rMood = 'Produktif';
+  var rTags = [];
+  var rNote = '';
+  var rDate = getTodayISO();
+
+  function emptyState() {
+    return {
+      theme: 'dark',
+      brandName: 'LifeOS',
+      brandSuffix: 'Max',
+      monthlyBudget: 0,
+      savingGoal: { title: 'Target Tabungan', target: 0, current: 0, quickStep: 25000 },
+      tasks: [],
+      transactions: [],
+      notes: [],
+      ratings: [],
+      projects: [],
+      milestones: [],
+      yearlyNotes: {}
+    };
+  }
+
+  function loadData() {
+    try {
+      var raw = window.localStorage.getItem(STORAGE_KEY);
+      if (!raw) return emptyState();
+      var p = JSON.parse(raw);
+      var base = emptyState();
+      var k;
+      for (k in p) {
+        if (p.hasOwnProperty(k)) base[k] = p[k];
+      }
+      if (!base.savingGoal) base.savingGoal = emptyState().savingGoal;
+      if (!base.savingGoal.quickStep) base.savingGoal.quickStep = 25000;
+      if (!base.yearlyNotes) base.yearlyNotes = {};
+      return base;
+    } catch (e) {
+      return emptyState();
+    }
+  }
+
+  var state = loadData();
+
+  function saveData() {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch (e) {
+      showToast('Gagal menyimpan data lokal');
+    }
+  }
+
+  function loadSavedTags() {
+    try {
+      var raw = window.localStorage.getItem(TAGS_KEY);
+      if (!raw) return [];
+      var arr = JSON.parse(raw);
+      return Object.prototype.toString.call(arr) === '[object Array]' ? arr : [];
+    } catch (e) {
+      return [];
+    }
+  }
+  var savedTags = loadSavedTags();
+  function saveTags() {
+    try { window.localStorage.setItem(TAGS_KEY, JSON.stringify(savedTags)); } catch (e) {}
+  }
+
+  function uid(prefix) {
+    return prefix + '_' + new Date().getTime() + '_' + Math.floor(Math.random() * 10000);
+  }
+
+  function pad2(n) { return n < 10 ? '0' + n : String(n); }
+
+  function getTodayISO() {
+    var d = new Date();
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+  }
+
+  function formatDots(digits) {
+    var clean = String(digits || '').replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+    if (!clean) return '';
+    return clean.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  }
+
+  function formatRp(num) {
+    var n = Math.round(Number(num) || 0);
+    var neg = n < 0;
+    var s = formatDots(String(Math.abs(n))) || '0';
+    return (neg ? '-' : '') + 'Rp ' + s;
+  }
+
+  function formatCompact(num) {
+    var n = Math.max(0, Number(num) || 0);
+    if (n >= 1000000) {
+      var jt = n / 1000000;
+      return (Math.floor(jt) === jt ? jt : jt.toFixed(1).replace('.', ',')) + 'jt';
+    }
+    if (n >= 1000) {
+      var rb = n / 1000;
+      return (Math.floor(rb) === rb ? rb : rb.toFixed(1).replace('.', ',')) + 'rb';
+    }
+    return String(n);
+  }
+
+  function esc(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function showToast(msg) {
+    var el = document.getElementById('toastBox');
+    el.innerHTML = esc(msg);
+    el.className = 'toast';
+    if (window._toastTimer) clearTimeout(window._toastTimer);
+    window._toastTimer = setTimeout(function () {
+      el.className = 'toast hidden';
+    }, 2200);
+  }
+
+  function playChime() {
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      var ctx = new AC();
+      var osc = ctx.createOscillator();
+      var gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = 659.25;
+      gain.gain.value = 0.08;
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.35);
+    } catch (e) {}
+  }
+
+  function applyTheme() {
+    document.body.className = state.theme === 'light' ? 'light' : '';
+    document.getElementById('btnTheme').innerHTML = state.theme === 'light' ? '☾' : '☀';
+    document.getElementById('hdrName').innerHTML = esc(state.brandName || 'LifeOS');
+    document.getElementById('hdrSuffix').innerHTML = esc(state.brandSuffix || 'Max');
+    document.title = (state.brandName || 'LifeOS') + ' ' + (state.brandSuffix || 'Max');
+    var days = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+    var months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+    var now = new Date();
+    document.getElementById('hdrDate').innerHTML =
+      days[now.getDay()] + ', ' + now.getDate() + ' ' + months[now.getMonth()] + ' ' + now.getFullYear() + ' · iPad Edition';
+  }
+
+  function attachRupiahMask(inputEl) {
+    if (!inputEl) return;
+    inputEl.oninput = function () {
+      inputEl.value = formatDots(inputEl.value);
+    };
+  }
+
+  function parseRupiahVal(inputId) {
+    var el = document.getElementById(inputId);
+    if (!el) return 0;
+    return Number(String(el.value || '').replace(/\D/g, '')) || 0;
+  }
+
+  /* ==================== RENDER VIEWS ==================== */
+  function render() {
+    applyTheme();
+    var navBtns = document.getElementById('navBar').getElementsByTagName('button');
+    var i;
+    for (i = 0; i < navBtns.length; i++) {
+      var tab = navBtns[i].getAttribute('data-tab');
+      navBtns[i].className = 'nav-btn' + (tab === activeTab ? ' active' : '');
+    }
+    var html = '';
+    if (activeTab === 'today') html = renderToday();
+    else if (activeTab === 'finance') html = renderFinance();
+    else if (activeTab === 'notes') html = renderNotes();
+    else if (activeTab === 'rating') html = renderRating();
+    else if (activeTab === 'projects') html = renderProjects();
+    else if (activeTab === 'yearly') html = renderYearly();
+
+    document.getElementById('viewContainer').innerHTML = html;
+    bindViewEvents();
+  }
+
+  function renderToday() {
+    var total = state.tasks.length;
+    var done = 0;
+    var i;
+    for (i = 0; i < total; i++) { if (state.tasks[i].done) done++; }
+    var pct = total > 0 ? Math.round((done / total) * 100) : 0;
+
+    var h = '<div class="hero-card">' +
+      '<div class="row">' +
+      '<div class="col-left"><div style="font-size:12px;opacity:0.85;">Progress Harian</div>' +
+      '<div class="big-num">' + pct + '% Selesai</div>' +
+      '<div style="font-size:12px;opacity:0.9;">' + done + ' dari ' + total + ' tugas selesai</div></div>' +
+      '<div class="col-right"><button type="button" class="btn" id="btnToggleTimer" style="background:rgba(255,255,255,0.2);border:0;color:#fff;">⏱ Fokus</button></div>' +
+      '</div>' +
+      '<div class="progress-track"><div class="progress-fill" style="width:' + pct + '%;"></div></div>' +
+      '</div>';
+
+    if (showTimer) {
+      var mm = pad2(Math.floor(timerLeft / 60));
+      var ss = pad2(timerLeft % 60);
+      var tp = timerTotal > 0 ? Math.round(((timerTotal - timerLeft) / timerTotal) * 100) : 0;
+      h += '<div class="card">' +
+        '<div class="row" style="margin-bottom:8px;">' +
+        '<div class="col-left"><div class="card-title" style="margin:0;">⏱ Deep Focus Timer (Kustom)</div></div>' +
+        '<div class="col-right"><span class="badge">' + (timerRunning ? 'Berjalan' : 'Siap') + '</span></div></div>' +
+        '<div class="row">' +
+        '<div class="col-left"><div class="big-num" style="margin:0;">' + mm + ':' + ss + '</div></div>' +
+        '<div class="col-right">' +
+        '<button type="button" class="btn btn-primary" id="btnTimerStart">' + (timerRunning ? 'Jeda' : 'Mulai') + '</button> ' +
+        '<button type="button" class="btn" id="btnTimerReset">Reset</button></div></div>' +
+        '<div class="progress-track"><div class="progress-fill" style="width:' + tp + '%;"></div></div>' +
+        '<div class="grid-3" style="margin-top:8px;">' +
+        '<div class="cell"><span class="label">Menit</span><input class="input" id="tMinInput" type="number" value="' + Math.floor(timerTotal / 60) + '" /></div>' +
+        '<div class="cell"><span class="label">Detik</span><input class="input" id="tSecInput" type="number" value="' + (timerTotal % 60) + '" /></div>' +
+        '<div class="cell"><span class="label">&nbsp;</span><button type="button" class="btn btn-green btn-block" style="padding:10px;" id="btnTimerSet">Set</button></div>' +
+        '</div></div>';
+    }
+
+    var filters = [['all', 'Semua'], ['todo', 'Belum'], ['done', 'Selesai']];
+    h += '<div style="margin-bottom:8px;">';
+    for (i = 0; i < filters.length; i++) {
+      h += '<button type="button" class="pill' + (taskFilter === filters[i][0] ? ' active' : '') + '" data-tf="' + filters[i][0] + '">' + filters[i][1] + '</button>';
+    }
+    h += '</div>';
+
+    var list = [];
+    for (i = 0; i < state.tasks.length; i++) {
+      var tk = state.tasks[i];
+      if (taskFilter === 'todo' && tk.done) continue;
+      if (taskFilter === 'done' && !tk.done) continue;
+      list.push(tk);
+    }
+
+    if (list.length === 0) {
+      h += '<div class="card" style="text-align:center;padding:28px 14px;"><div class="muted">Belum ada tugas. Tekan tombol <strong>+</strong> di kanan bawah untuk menambahkan tugas pertamamu.</div></div>';
+    } else {
+      for (i = 0; i < list.length; i++) {
+        var t = list[i];
+        var pCls = t.priority === 'Tinggi' ? 'badge-high' : (t.priority === 'Sedang' ? 'badge-mid' : 'badge-low');
+        h += '<div class="item' + (t.done ? ' item-done' : '') + '"><div class="row">' +
+          '<div class="col-left">' +
+          '<button type="button" class="check-btn' + (t.done ? ' checked' : '') + '" data-toggle-task="' + t.id + '">' + (t.done ? '✓' : '') + '</button>' +
+          '<div style="display:inline-block;vertical-align:top;max-width:80%;">' +
+          '<div class="item-title">' + esc(t.title) + '</div>' +
+          (t.note ? '<div class="tiny" style="margin-bottom:4px;">' + esc(t.note) + '</div>' : '') +
+          '<span class="badge">' + esc(t.category || 'Pribadi') + '</span>' +
+          '<span class="badge ' + pCls + '">' + esc(t.priority || 'Sedang') + '</span>' +
+          (t.time ? '<span class="badge">🕒 ' + esc(t.time) + '</span>' : '') +
+          '</div></div>' +
+          '<div class="col-right" style="vertical-align:top;white-space:nowrap;">' +
+          '<button type="button" class="btn btn-sm" data-del-task="' + t.id + '">Hapus</button>' +
+          '</div></div></div>';
+      }
+    }
+    return h;
+  }
+
+  function renderFinance() {
+    var inc = 0, exp = 0, i;
+    var catMap = {};
+    for (i = 0; i < state.transactions.length; i++) {
+      var tx = state.transactions[i];
+      if (tx.type === 'income') inc += Number(tx.amount) || 0;
+      else {
+        exp += Number(tx.amount) || 0;
+        var ck = tx.category || 'Lainnya';
+        catMap[ck] = (catMap[ck] || 0) + (Number(tx.amount) || 0);
+      }
+    }
+    var bal = inc - exp;
+    var budget = Number(state.monthlyBudget) || 0;
+    var bPct = budget > 0 ? Math.round((exp / budget) * 100) : 0;
+    var sg = state.savingGoal;
+    var sgPct = sg.target > 0 ? Math.min(100, Math.round((sg.current / sg.target) * 100)) : 0;
+    var step = Math.max(1000, Number(sg.quickStep) || 25000);
+
+    var h = '<div class="hero-card money">' +
+      '<div style="font-size:12px;opacity:0.85;">Total Saldo Bersih</div>' +
+      '<div class="big-num">' + formatRp(bal) + '</div>' +
+      '<div class="grid-2" style="margin-top:8px;">' +
+      '<div class="cell"><div style="font-size:11px;opacity:0.85;">Pemasukan</div><div style="font-size:14px;font-weight:800;">+' + formatRp(inc) + '</div></div>' +
+      '<div class="cell"><div style="font-size:11px;opacity:0.85;">Pengeluaran</div><div style="font-size:14px;font-weight:800;">-' + formatRp(exp) + '</div></div>' +
+      '</div></div>';
+
+    h += '<div class="card">' +
+      '<div class="row"><div class="col-left"><strong>Budget Bulan Ini (' + bPct + '%)</strong></div>' +
+      '<div class="col-right"><button type="button" class="btn btn-sm" id="btnBudget">Atur</button></div></div>' +
+      '<div class="progress-track"><div class="progress-fill' + (bPct >= 100 ? ' danger' : (bPct >= 80 ? ' warn' : '')) + '" style="width:' + Math.min(100, bPct) + '%;"></div></div>' +
+      '<div class="tiny">Terpakai ' + formatRp(exp) + ' dari ' + formatRp(budget) + '</div></div>';
+
+    h += '<div class="card">' +
+      '<div class="row"><div class="col-left"><strong>🎯 ' + esc(sg.title) + '</strong></div>' +
+      '<div class="col-right"><button type="button" class="btn btn-sm btn-green" id="btnTopUp">+' + formatCompact(step) + '</button></div></div>' +
+      '<div class="progress-track"><div class="progress-fill" style="width:' + sgPct + '%;"></div></div>' +
+      '<div class="tiny">' + formatRp(sg.current) + ' / ' + formatRp(sg.target) + ' (' + sgPct + '%)</div></div>';
+
+    /* Pure CSS Breakdown Pengeluaran */
+    var catKeys = [];
+    for (var key in catMap) { if (catMap.hasOwnProperty(key)) catKeys.push(key); }
+    h += '<div class="card"><div class="card-title">Distribusi Pengeluaran</div>';
+    if (catKeys.length === 0) {
+      h += '<div class="tiny">Belum ada pengeluaran tercatat.</div>';
+    } else {
+      for (i = 0; i < catKeys.length; i++) {
+        var cname = catKeys[i];
+        var cval = catMap[cname];
+        var cpct = exp > 0 ? Math.round((cval / exp) * 100) : 0;
+        h += '<div class="bar-row"><div class="bar-meta"><span class="col-left">' + esc(cname) + ' (' + cpct + '%)</span><span class="col-right">' + formatRp(cval) + '</span></div>' +
+          '<div class="bar-track"><div class="bar-fill" style="width:' + cpct + '%;"></div></div></div>';
+      }
+    }
+    h += '</div>';
+
+    h += '<div style="margin-bottom:8px;">' +
+      '<button type="button" class="pill' + (finFilter === 'all' ? ' active' : '') + '" data-ff="all">Semua</button>' +
+      '<button type="button" class="pill' + (finFilter === 'income' ? ' active' : '') + '" data-ff="income">Pemasukan</button>' +
+      '<button type="button" class="pill' + (finFilter === 'expense' ? ' active' : '') + '" data-ff="expense">Pengeluaran</button></div>';
+
+    var count = 0;
+    for (i = 0; i < state.transactions.length; i++) {
+      var x = state.transactions[i];
+      if (finFilter !== 'all' && x.type !== finFilter) continue;
+      count++;
+      h += '<div class="item"><div class="row">' +
+        '<div class="col-left"><div class="item-title">' + esc(x.title) + '</div>' +
+        '<div class="tiny">' + esc(x.category) + ' · ' + esc(x.date) + '</div></div>' +
+        '<div class="col-right" style="white-space:nowrap;">' +
+        '<div class="' + (x.type === 'income' ? 'green' : 'red') + '" style="font-weight:800;">' + (x.type === 'income' ? '+' : '-') + formatRp(x.amount) + '</div>' +
+        '<button type="button" class="btn btn-sm" style="margin-top:4px;" data-del-tx="' + x.id + '">Hapus</button>' +
+        '</div></div></div>';
+    }
+    if (count === 0) {
+      h += '<div class="card" style="text-align:center;"><div class="muted">Belum ada transaksi. Tekan <strong>+</strong> untuk mulai mencatat.</div></div>';
+    }
+    return h;
+  }
+
+  function renderNotes() {
+    var cats = [['all', 'Semua'], ['Ide', 'Ide'], ['Cerita', 'Cerita'], ['Jurnal', 'Jurnal'], ['Lainnya', 'Lainnya']];
+    var h = '<div style="margin-bottom:8px;">', i;
+    for (i = 0; i < cats.length; i++) {
+      h += '<button type="button" class="pill' + (noteFilter === cats[i][0] ? ' active' : '') + '" data-nf="' + cats[i][0] + '">' + cats[i][1] + '</button>';
+    }
+    h += '</div>';
+    var shown = 0;
+    for (i = 0; i < state.notes.length; i++) {
+      var n = state.notes[i];
+      if (noteFilter !== 'all' && n.category !== noteFilter) continue;
+      shown++;
+      h += '<div class="card"><div class="row"><div class="col-left"><div class="item-title">' + (n.pinned ? '📌 ' : '') + esc(n.title) + '</div>' +
+        '<span class="badge">' + esc(n.category) + '</span> <span class="tiny">' + esc(n.date) + '</span></div>' +
+        '<div class="col-right"><button type="button" class="btn btn-sm" data-del-note="' + n.id + '">Hapus</button></div></div>' +
+        '<div class="muted" style="margin-top:8px;white-space:pre-wrap;">' + esc(n.content) + '</div></div>';
+    }
+    if (shown === 0) {
+      h += '<div class="card" style="text-align:center;padding:28px 14px;"><div class="muted">Belum ada catatan. Tekan <strong>+</strong> untuk menulis ide atau jurnal.</div></div>';
+    }
+    return h;
+  }
+
+  function renderRating() {
+    var moods = ['Produktif', 'Bahagia', 'Fokus', 'Biasa', 'Lelah', 'Stres'];
+    var sum = 0, i;
+    for (i = 0; i < state.ratings.length; i++) sum += Number(state.ratings[i].score) || 0;
+    var avg = state.ratings.length > 0 ? (sum / state.ratings.length).toFixed(1) : '—';
+
+    var h = '<div class="card">' +
+      '<div class="row"><div class="col-left"><div class="card-title" style="margin:0;">Rating Aktivitas Harian</div><div class="tiny">Rata-rata: ' + avg + '/10</div></div>' +
+      '<div class="col-right"><div class="big-num cyan" style="margin:0;">' + rScore + '</div></div></div>' +
+      '<div class="field" style="margin-top:8px;"><input type="range" min="1" max="10" value="' + rScore + '" id="rScoreSlider" style="width:100%;" /></div>' +
+      '<div style="margin-bottom:8px;">';
+    for (i = 0; i < moods.length; i++) {
+      h += '<button type="button" class="pill' + (rMood === moods[i] ? ' active' : '') + '" data-rmood="' + moods[i] + '">' + moods[i] + '</button>';
+    }
+    h += '</div>' +
+      '<div class="row" style="margin-bottom:8px;">' +
+      '<div class="col-left" style="padding-right:6px;"><input class="input" id="customTagInput" placeholder="Buat #tag sendiri..." /></div>' +
+      '<div class="col-right" style="width:92px;"><button type="button" class="btn btn-primary btn-block" style="padding:10px;" id="btnAddTag">+ Tag</button></div></div>';
+
+    var merged = savedTags.slice();
+    for (i = 0; i < rTags.length; i++) {
+      if (merged.indexOf(rTags[i]) === -1) merged.push(rTags[i]);
+    }
+    h += '<div style="margin-bottom:8px;">';
+    if (merged.length === 0) {
+      h += '<div class="tiny">Belum ada tag. Buat tag buatanmu sendiri di atas.</div>';
+    } else {
+      for (i = 0; i < merged.length; i++) {
+        var tg = merged[i];
+        var act = rTags.indexOf(tg) !== -1;
+        h += '<button type="button" class="pill' + (act ? ' tag-active' : '') + '" data-toggle-tag="' + esc(tg) + '">#' + esc(tg) + '</button>';
+      }
+    }
+    h += '</div>' +
+      '<div class="field"><input type="date" class="input" id="rDateInput" value="' + esc(rDate) + '" /></div>' +
+      '<div class="field"><textarea class="textarea" rows="2" id="rNoteInput" placeholder="Apa hal terbaik atau refleksi hari ini?">' + esc(rNote) + '</textarea></div>' +
+      '<button type="button" class="btn btn-primary btn-block" id="btnSaveRating">Simpan Rating Hari Ini</button></div>';
+
+    /* Simple Bar Chart */
+    h += '<div class="card"><div class="card-title">Tren Skor Harian</div>';
+    if (state.ratings.length === 0) {
+      h += '<div class="tiny">Belum ada skor tersimpan.</div>';
+    } else {
+      var recent = state.ratings.slice(0, 7).reverse();
+      h += '<div class="score-chart">';
+      for (i = 0; i < recent.length; i++) {
+        var rv = recent[i];
+        var bh = Math.max(8, Math.round((Number(rv.score) || 0) * 8));
+        h += '<div class="score-col"><div class="tiny">' + rv.score + '</div><div class="score-bar" style="height:' + bh + 'px;"></div><div class="score-lbl">' + esc(rv.date.slice(5)) + '</div></div>';
+      }
+      h += '</div>';
+    }
+    h += '</div>';
+
+    for (i = 0; i < state.ratings.length; i++) {
+      var rr = state.ratings[i];
+      h += '<div class="item"><div class="row"><div class="col-left">' +
+        '<div class="item-title">' + rr.score + '/10 · ' + esc(rr.mood) + ' <span class="tiny">(' + esc(rr.date) + ')</span></div>' +
+        (rr.note ? '<div class="tiny">' + esc(rr.note) + '</div>' : '') +
+        '</div><div class="col-right"><button type="button" class="btn btn-sm" data-del-rating="' + rr.id + '">Hapus</button></div></div></div>';
+    }
+    return h;
+  }
+
+  function renderProjects() {
+    if (state.projects.length === 0) {
+      return '<div class="card" style="text-align:center;padding:28px 14px;"><div class="muted">Belum ada project. Tekan <strong>+</strong> untuk menambah project pertamamu (jenis project bebas kamu ketik sendiri).</div></div>';
+    }
+    var h = '', i;
+    for (i = 0; i < state.projects.length; i++) {
+      var p = state.projects[i];
+      h += '<div class="card">' +
+        '<div class="row"><div class="col-left"><div class="item-title">' + esc(p.title) + '</div>' +
+        '<span class="badge">' + esc(p.type || 'Umum') + '</span>' +
+        '<span class="badge">' + esc(p.status) + '</span>' +
+        '<span class="badge">' + p.year + '</span></div>' +
+        '<div class="col-right"><button type="button" class="btn btn-sm btn-green" data-bump-proj="' + p.id + '">+10%</button> ' +
+        '<button type="button" class="btn btn-sm" data-del-proj="' + p.id + '">Hapus</button></div></div>' +
+        '<div class="progress-track"><div class="progress-fill" style="width:' + p.progress + '%;"></div></div>' +
+        '<div class="tiny">Progress: ' + p.progress + '%' + (p.note ? ' · ' + esc(p.note) : '') + '</div></div>';
+    }
+    return h;
+  }
+
+  function renderYearly() {
+    var cur = new Date().getFullYear();
+    var yrs = [cur - 1, cur, cur + 1];
+    var i;
+    for (i = 0; i < state.projects.length; i++) {
+      if (yrs.indexOf(state.projects[i].year) === -1) yrs.push(state.projects[i].year);
+    }
+    yrs.sort();
+
+    var h = '<div style="margin-bottom:10px;">';
+    for (i = 0; i < yrs.length; i++) {
+      h += '<button type="button" class="pill' + (selectedYear === yrs[i] ? ' active' : '') + '" data-yr="' + yrs[i] + '">' + yrs[i] + '</button>';
+    }
+    h += '</div>';
+
+    var ys = String(selectedYear);
+    var tDone = 0, pCount = 0, rSum = 0, rCnt = 0, inc = 0, exp = 0;
+    for (i = 0; i < state.tasks.length; i++) if (state.tasks[i].done && state.tasks[i].date.indexOf(ys) === 0) tDone++;
+    for (i = 0; i < state.projects.length; i++) if (Number(state.projects[i].year) === selectedYear) pCount++;
+    for (i = 0; i < state.ratings.length; i++) if (state.ratings[i].date.indexOf(ys) === 0) { rSum += Number(state.ratings[i].score) || 0; rCnt++; }
+    for (i = 0; i < state.transactions.length; i++) {
+      var tx = state.transactions[i];
+      if (tx.date.indexOf(ys) === 0) {
+        if (tx.type === 'income') inc += Number(tx.amount) || 0;
+        else exp += Number(tx.amount) || 0;
+      }
+    }
+
+    h += '<div class="card"><div class="card-title">Rekap Pencapaian ' + selectedYear + '</div>' +
+      '<div class="grid-2">' +
+      '<div class="cell"><div class="stat-box"><div class="tiny">Tugas Selesai</div><div class="stat-val">' + tDone + '</div></div></div>' +
+      '<div class="cell"><div class="stat-box"><div class="tiny">Project Tercatat</div><div class="stat-val cyan">' + pCount + '</div></div></div>' +
+      '</div><div class="grid-2">' +
+      '<div class="cell"><div class="stat-box"><div class="tiny">Rata-rata Rating</div><div class="stat-val amber">' + (rCnt > 0 ? (rSum / rCnt).toFixed(1) : '—') + '/10</div></div></div>' +
+      '<div class="cell"><div class="stat-box"><div class="tiny">Net Cashflow</div><div class="stat-val ' + (inc - exp >= 0 ? 'green' : 'red') + '">' + formatRp(inc - exp) + '</div></div></div>' +
+      '</div></div>';
+
+    h += '<div class="card"><div class="card-title">Catatan Utama Tahun ' + selectedYear + '</div>' +
+      '<textarea class="textarea" rows="3" id="yrNoteInput" placeholder="Tulis refleksi & pencapaian terbesarmu...">' + esc(state.yearlyNotes[selectedYear] || '') + '</textarea>' +
+      '<button type="button" class="btn btn-primary" style="margin-top:8px;" id="btnSaveYrNote">Simpan Catatan Tahunan</button></div>';
+    return h;
+  }
+
+  /* ==================== EVENTS ==================== */
+  function bySelAll(attr) {
+    var nodes = document.getElementById('viewContainer').getElementsByTagName('*');
+    var res = [];
+    for (var i = 0; i < nodes.length; i++) {
+      if (nodes[i].getAttribute && nodes[i].getAttribute(attr) !== null) res.push(nodes[i]);
+    }
+    return res;
+  }
+
+  function bindViewEvents() {
+    var i, el;
+
+    el = document.getElementById('btnToggleTimer');
+    if (el) el.onclick = function () { showTimer = !showTimer; render(); };
+
+    el = document.getElementById('btnTimerStart');
+    if (el) el.onclick = function () {
+      if (timerRunning) {
+        clearInterval(timerHandle); timerRunning = false;
+      } else {
+        timerRunning = true;
+        timerHandle = setInterval(function () {
+          timerLeft--;
+          if (timerLeft <= 0) {
+            clearInterval(timerHandle); timerRunning = false; timerLeft = timerTotal;
+            playChime(); showToast('Sesi Fokus selesai!');
+          }
+          render();
+        }, 1000);
+      }
+      render();
+    };
+
+    el = document.getElementById('btnTimerReset');
+    if (el) el.onclick = function () {
+      clearInterval(timerHandle); timerRunning = false; timerLeft = timerTotal; render();
+    };
+
+    el = document.getElementById('btnTimerSet');
+    if (el) el.onclick = function () {
+      var m = Math.max(0, Math.min(180, Number(document.getElementById('tMinInput').value) || 0));
+      var s = Math.max(0, Math.min(59, Number(document.getElementById('tSecInput').value) || 0));
+      timerTotal = Math.max(10, m * 60 + s);
+      timerLeft = timerTotal;
+      clearInterval(timerHandle); timerRunning = false;
+      showToast('Timer diatur ke ' + m + 'm ' + s + 'd');
+      render();
+    };
+
+    var tfs = bySelAll('data-tf');
+    for (i = 0; i < tfs.length; i++) {
+      tfs[i].onclick = function () { taskFilter = this.getAttribute('data-tf'); render(); };
+    }
+    var tt = bySelAll('data-toggle-task');
+    for (i = 0; i < tt.length; i++) {
+      tt[i].onclick = function () {
+        var id = this.getAttribute('data-toggle-task');
+        for (var j = 0; j < state.tasks.length; j++) {
+          if (state.tasks[j].id === id) state.tasks[j].done = !state.tasks[j].done;
+        }
+        saveData(); render();
+      };
+    }
+    var dt = bySelAll('data-del-task');
+    for (i = 0; i < dt.length; i++) {
+      dt[i].onclick = function () {
+        var id = this.getAttribute('data-del-task');
+        state.tasks = state.tasks.filter(function (x) { return x.id !== id; });
+        saveData(); render(); showToast('Tugas dihapus');
+      };
+    }
+
+    /* Finance */
+    el = document.getElementById('btnBudget');
+    if (el) el.onclick = openBudgetModal;
+    el = document.getElementById('btnTopUp');
+    if (el) el.onclick = function () {
+      var step = Math.max(1000, Number(state.savingGoal.quickStep) || 25000);
+      state.savingGoal.current = (Number(state.savingGoal.current) || 0) + step;
+      saveData(); render(); showToast('Tabungan +' + formatRp(step));
+    };
+    var ffs = bySelAll('data-ff');
+    for (i = 0; i < ffs.length; i++) {
+      ffs[i].onclick = function () { finFilter = this.getAttribute('data-ff'); render(); };
+    }
+    var dtx = bySelAll('data-del-tx');
+    for (i = 0; i < dtx.length; i++) {
+      dtx[i].onclick = function () {
+        var id = this.getAttribute('data-del-tx');
+        state.transactions = state.transactions.filter(function (x) { return x.id !== id; });
+        saveData(); render(); showToast('Transaksi dihapus');
+      };
+    }
+
+    /* Notes */
+    var nfs = bySelAll('data-nf');
+    for (i = 0; i < nfs.length; i++) {
+      nfs[i].onclick = function () { noteFilter = this.getAttribute('data-nf'); render(); };
+    }
+    var dn = bySelAll('data-del-note');
+    for (i = 0; i < dn.length; i++) {
+      dn[i].onclick = function () {
+        var id = this.getAttribute('data-del-note');
+        state.notes = state.notes.filter(function (x) { return x.id !== id; });
+        saveData(); render(); showToast('Catatan dihapus');
+      };
+    }
+
+    /* Rating */
+    el = document.getElementById('rScoreSlider');
+    if (el) el.oninput = function () { rScore = Number(this.value); render(); };
+    var rm = bySelAll('data-rmood');
+    for (i = 0; i < rm.length; i++) {
+      rm[i].onclick = function () { rMood = this.getAttribute('data-rmood'); render(); };
+    }
+    el = document.getElementById('btnAddTag');
+    if (el) el.onclick = function () {
+      var inp = document.getElementById('customTagInput');
+      var clean = String(inp.value || '').replace(/^#+/, '').trim();
+      if (!clean) return;
+      if (savedTags.indexOf(clean) === -1) { savedTags.push(clean); saveTags(); }
+      if (rTags.indexOf(clean) === -1) rTags.push(clean);
+      render();
+    };
+    var ttg = bySelAll('data-toggle-tag');
+    for (i = 0; i < ttg.length; i++) {
+      ttg[i].onclick = function () {
+        var tg = this.getAttribute('data-toggle-tag');
+        var idx = rTags.indexOf(tg);
+        if (idx === -1) rTags.push(tg);
+        else rTags.splice(idx, 1);
+        render();
+      };
+    }
+    el = document.getElementById('rDateInput');
+    if (el) el.onchange = function () { rDate = this.value; };
+    el = document.getElementById('rNoteInput');
+    if (el) el.oninput = function () { rNote = this.value; };
+    el = document.getElementById('btnSaveRating');
+    if (el) el.onclick = function () {
+      var item = { id: uid('r'), date: rDate || getTodayISO(), score: rScore, mood: rMood, tags: rTags.slice(), note: rNote.trim() };
+      var replaced = false;
+      for (var j = 0; j < state.ratings.length; j++) {
+        if (state.ratings[j].date === item.date) { state.ratings[j] = item; replaced = true; break; }
+      }
+      if (!replaced) state.ratings.unshift(item);
+      saveData(); render(); showToast('Rating tersimpan!');
+    };
+    var dr = bySelAll('data-del-rating');
+    for (i = 0; i < dr.length; i++) {
+      dr[i].onclick = function () {
+        var id = this.getAttribute('data-del-rating');
+        state.ratings = state.ratings.filter(function (x) { return x.id !== id; });
+        saveData(); render();
+      };
+    }
+
+    /* Projects */
+    var bp = bySelAll('data-bump-proj');
+    for (i = 0; i < bp.length; i++) {
+      bp[i].onclick = function () {
+        var id = this.getAttribute('data-bump-proj');
+        for (var j = 0; j < state.projects.length; j++) {
+          if (state.projects[j].id === id) {
+            state.projects[j].progress = Math.min(100, state.projects[j].progress + 10);
+            if (state.projects[j].progress === 100) state.projects[j].status = 'Selesai';
+          }
+        }
+        saveData(); render();
+      };
+    }
+    var dp = bySelAll('data-del-proj');
+    for (i = 0; i < dp.length; i++) {
+      dp[i].onclick = function () {
+        var id = this.getAttribute('data-del-proj');
+        state.projects = state.projects.filter(function (x) { return x.id !== id; });
+        saveData(); render();
+      };
+    }
+
+    /* Yearly */
+    var yrs = bySelAll('data-yr');
+    for (i = 0; i < yrs.length; i++) {
+      yrs[i].onclick = function () { selectedYear = Number(this.getAttribute('data-yr')); render(); };
+    }
+    el = document.getElementById('btnSaveYrNote');
+    if (el) el.onclick = function () {
+      state.yearlyNotes[selectedYear] = document.getElementById('yrNoteInput').value;
+      saveData(); showToast('Catatan tahunan tersimpan!');
+    };
+  }
+
+  /* ==================== MODALS ==================== */
+  function openModal(title, bodyHtml, onReady) {
+    var host = document.getElementById('modalHost');
+    host.className = 'modal-bg';
+    host.innerHTML = '<div class="modal-box">' +
+      '<div class="row" style="margin-bottom:12px;">' +
+      '<div class="col-left"><strong style="font-size:15px;">' + esc(title) + '</strong></div>' +
+      '<div class="col-right"><button type="button" class="btn btn-sm" id="btnCloseModal">Tutup</button></div></div>' +
+      bodyHtml + '</div>';
+    document.getElementById('btnCloseModal').onclick = closeModal;
+    host.onclick = function (e) { if (e.target === host) closeModal(); };
+    if (onReady) onReady();
+  }
+
+  function closeModal() {
+    var host = document.getElementById('modalHost');
+    host.className = 'hidden';
+    host.innerHTML = '';
+  }
+
+  function openAddModal() {
+    if (activeTab === 'today') {
+      openModal('Tambah Tugas Baru',
+        '<div class="field"><label class="label">Judul Tugas</label><input class="input" id="mTaskTitle" placeholder="Contoh: Selesaikan laporan..." /></div>' +
+        '<div class="grid-2"><div class="cell field"><label class="label">Kategori</label><select class="select" id="mTaskCat"><option>Belajar</option><option>Project</option><option>Pribadi</option><option>Kesehatan</option><option>Kerja</option></select></div>' +
+        '<div class="cell field"><label class="label">Prioritas</label><select class="select" id="mTaskPri"><option>Tinggi</option><option selected>Sedang</option><option>Rendah</option></select></div></div>' +
+        '<div class="grid-2"><div class="cell field"><label class="label">Tanggal</label><input type="date" class="input" id="mTaskDate" value="' + getTodayISO() + '" /></div>' +
+        '<div class="cell field"><label class="label">Jam</label><input type="time" class="input" id="mTaskTime" /></div></div>' +
+        '<div class="field"><label class="label">Catatan</label><textarea class="textarea" rows="2" id="mTaskNote"></textarea></div>' +
+        '<button type="button" class="btn btn-primary btn-block" id="mSaveTask">Simpan Tugas</button>',
+        function () {
+          document.getElementById('mSaveTask').onclick = function () {
+            var ttl = document.getElementById('mTaskTitle').value.trim();
+            if (!ttl) { showToast('Judul tugas wajib diisi'); return; }
+            state.tasks.unshift({
+              id: uid('t'), title: ttl,
+              category: document.getElementById('mTaskCat').value,
+              priority: document.getElementById('mTaskPri').value,
+              date: document.getElementById('mTaskDate').value || getTodayISO(),
+              time: document.getElementById('mTaskTime').value || '',
+              note: document.getElementById('mTaskNote').value.trim(),
+              done: false
+            });
+            saveData(); closeModal(); render(); showToast('Tugas ditambahkan!');
+          };
+        });
+    } else if (activeTab === 'finance') {
+      var txType = 'income';
+      openModal('Catat Keuangan',
+        '<div class="grid-2" style="margin-bottom:10px;">' +
+        '<div class="cell"><button type="button" class="btn btn-green btn-block" id="mTxInc">Pemasukan (+)</button></div>' +
+        '<div class="cell"><button type="button" class="btn btn-block" id="mTxExp">Pengeluaran (-)</button></div></div>' +
+        '<div class="field"><label class="label">Nominal (Titik Otomatis)</label><div class="rupiah-wrap"><span class="rupiah-prefix">Rp</span><input class="input rupiah-input" id="mTxAmt" placeholder="500.000" /></div></div>' +
+        '<div class="field"><label class="label">Keterangan</label><input class="input" id="mTxTitle" placeholder="Keterangan..." /></div>' +
+        '<div class="grid-2"><div class="cell field"><label class="label">Kategori</label><select class="select" id="mTxCat"><option>Gaji</option><option>Freelance</option><option>Makan</option><option>Transport</option><option>Belanja</option><option>Hiburan</option><option>Investasi</option><option>Lainnya</option></select></div>' +
+        '<div class="cell field"><label class="label">Tanggal</label><input type="date" class="input" id="mTxDate" value="' + getTodayISO() + '" /></div></div>' +
+        '<button type="button" class="btn btn-primary btn-block" id="mSaveTx">Simpan Transaksi</button>',
+        function () {
+          attachRupiahMask(document.getElementById('mTxAmt'));
+          document.getElementById('mTxInc').onclick = function () {
+            txType = 'income';
+            this.className = 'btn btn-green btn-block';
+            document.getElementById('mTxExp').className = 'btn btn-block';
+          };
+          document.getElementById('mTxExp').onclick = function () {
+            txType = 'expense';
+            this.className = 'btn btn-red btn-block';
+            document.getElementById('mTxInc').className = 'btn btn-block';
+          };
+          document.getElementById('mSaveTx').onclick = function () {
+            var amt = parseRupiahVal('mTxAmt');
+            var ttl = document.getElementById('mTxTitle').value.trim();
+            if (amt <= 0 || !ttl) { showToast('Isi nominal & keterangan'); return; }
+            state.transactions.unshift({
+              id: uid('f'), type: txType, amount: amt, title: ttl,
+              category: document.getElementById('mTxCat').value,
+              date: document.getElementById('mTxDate').value || getTodayISO()
+            });
+            saveData(); closeModal(); render(); showToast('Transaksi tersimpan!');
+          };
+        });
+    } else if (activeTab === 'notes') {
+      openModal('Catatan Baru',
+        '<div class="field"><label class="label">Judul</label><input class="input" id="mNoteTitle" placeholder="Judul catatan..." /></div>' +
+        '<div class="field"><label class="label">Kategori</label><select class="select" id="mNoteCat"><option>Ide</option><option>Cerita</option><option>Jurnal</option><option>Lainnya</option></select></div>' +
+        '<div class="field"><label class="label">Isi Catatan</label><textarea class="textarea" rows="4" id="mNoteBody"></textarea></div>' +
+        '<button type="button" class="btn btn-primary btn-block" id="mSaveNote">Simpan Catatan</button>',
+        function () {
+          document.getElementById('mSaveNote').onclick = function () {
+            var ttl = document.getElementById('mNoteTitle').value.trim();
+            if (!ttl) { showToast('Judul wajib diisi'); return; }
+            state.notes.unshift({
+              id: uid('n'), title: ttl,
+              category: document.getElementById('mNoteCat').value,
+              content: document.getElementById('mNoteBody').value.trim(),
+              pinned: false, date: getTodayISO()
+            });
+            saveData(); closeModal(); render(); showToast('Catatan tersimpan!');
+          };
+        });
+    } else if (activeTab === 'projects') {
+      openModal('Rekam Project Baru',
+        '<div class="field"><label class="label">Nama Project</label><input class="input" id="mProjTitle" placeholder="Nama project / karya..." /></div>' +
+        '<div class="grid-2"><div class="cell field"><label class="label">Jenis (Bebas Ketik)</label><input class="input" id="mProjType" placeholder="Kuliah, Musik, UMKM..." /></div>' +
+        '<div class="cell field"><label class="label">Status</label><select class="select" id="mProjStatus"><option>Ide</option><option selected>Progress</option><option>Review</option><option>Selesai</option></select></div></div>' +
+        '<div class="grid-2"><div class="cell field"><label class="label">Progress (%)</label><input type="number" class="input" id="mProjProg" value="10" min="0" max="100" /></div>' +
+        '<div class="cell field"><label class="label">Tahun</label><input type="number" class="input" id="mProjYear" value="' + selectedYear + '" /></div></div>' +
+        '<div class="field"><label class="label">Catatan</label><textarea class="textarea" rows="2" id="mProjNote"></textarea></div>' +
+        '<button type="button" class="btn btn-primary btn-block" id="mSaveProj">Simpan Project</button>',
+        function () {
+          document.getElementById('mSaveProj').onclick = function () {
+            var ttl = document.getElementById('mProjTitle').value.trim();
+            if (!ttl) { showToast('Nama project wajib diisi'); return; }
+            state.projects.unshift({
+              id: uid('p'), title: ttl,
+              type: document.getElementById('mProjType').value.trim() || 'Umum',
+              status: document.getElementById('mProjStatus').value,
+              progress: Math.max(0, Math.min(100, Number(document.getElementById('mProjProg').value) || 0)),
+              year: Number(document.getElementById('mProjYear').value) || selectedYear,
+              note: document.getElementById('mProjNote').value.trim()
+            });
+            saveData(); closeModal(); render(); showToast('Project tersimpan!');
+          };
+        });
+    } else {
+      activeTab = 'today'; render(); openAddModal();
+    }
+  }
+
+  function openBudgetModal() {
+    var sg = state.savingGoal;
+    openModal('Atur Budget & Target Tabungan',
+      '<div class="field"><label class="label">Batas Budget Pengeluaran / Bulan</label><div class="rupiah-wrap"><span class="rupiah-prefix">Rp</span><input class="input rupiah-input" id="mBudVal" value="' + formatDots(String(state.monthlyBudget || 0)) + '" /></div></div>' +
+      '<div class="field"><label class="label">Nama Target Tabungan</label><input class="input" id="mSgTitle" value="' + esc(sg.title) + '" /></div>' +
+      '<div class="grid-2"><div class="cell field"><label class="label">Terkumpul</label><div class="rupiah-wrap"><span class="rupiah-prefix">Rp</span><input class="input rupiah-input" id="mSgCur" value="' + formatDots(String(sg.current || 0)) + '" /></div></div>' +
+      '<div class="cell field"><label class="label">Target</label><div class="rupiah-wrap"><span class="rupiah-prefix">Rp</span><input class="input rupiah-input" id="mSgTgt" value="' + formatDots(String(sg.target || 0)) + '" /></div></div></div>' +
+      '<div class="field"><label class="label">Nominal Tambah Cepat Tabungan (Rp)</label><div class="rupiah-wrap"><span class="rupiah-prefix">Rp</span><input class="input rupiah-input" id="mSgStep" value="' + formatDots(String(sg.quickStep || 25000)) + '" /></div></div>' +
+      '<button type="button" class="btn btn-primary btn-block" id="mSaveBud">Simpan Pengaturan</button>',
+      function () {
+        attachRupiahMask(document.getElementById('mBudVal'));
+        attachRupiahMask(document.getElementById('mSgCur'));
+        attachRupiahMask(document.getElementById('mSgTgt'));
+        attachRupiahMask(document.getElementById('mSgStep'));
+        document.getElementById('mSaveBud').onclick = function () {
+          state.monthlyBudget = parseRupiahVal('mBudVal');
+          state.savingGoal = {
+            title: document.getElementById('mSgTitle').value.trim() || 'Target Tabungan',
+            current: parseRupiahVal('mSgCur'),
+            target: parseRupiahVal('mSgTgt'),
+            quickStep: Math.max(1000, parseRupiahVal('mSgStep') || 25000)
+          };
+          saveData(); closeModal(); render(); showToast('Pengaturan keuangan tersimpan!');
+        };
+      });
+  }
+
+  function openGuideModal() {
+    openModal('Panduan Singkat LifeOS Max (iPad)',
+      '<div class="item"><div class="item-title">Layar Penuh di iPad</div><div class="tiny">Di Safari, ketuk ikon <strong>Share</strong> → <strong>Add to Home Screen</strong> agar tampil seperti aplikasi penuh tanpa bar browser.</div></div>' +
+      '<div class="item"><div class="item-title">✅ Tugas & Focus Timer</div><div class="tiny">Catat tugas harian & gunakan tombol <strong>Fokus</strong> untuk mengatur durasi belajar/kerja bebas (menit & detik).</div></div>' +
+      '<div class="item"><div class="item-title">💰 Uang & Tabungan</div><div class="tiny">Titik ribuan muncul otomatis (mis. 10000 → 10.000). Atur budget & nominal nabung cepat lewat tombol <strong>Atur</strong>.</div></div>' +
+      '<div class="item"><div class="item-title">⭐ Rating & #Tag Kustom</div><div class="tiny">Nilai harimu 1–10 dan buat #tag kamu sendiri (tanpa template).</div></div>' +
+      '<div class="item"><div class="item-title">🗂 Project & 🏆 Tahun</div><div class="tiny">Jenis project bebas diketik sendiri. Pilihan tahun di tab Tahun otomatis bertambah mengikuti kalender iPad.</div></div>');
+  }
+
+  function openSettingsModal() {
+    openModal('Pengaturan LifeOS Max',
+      '<div class="grid-2"><div class="cell field"><label class="label">Nama Utama</label><input class="input" id="mBrandName" value="' + esc(state.brandName) + '" /></div>' +
+      '<div class="cell field"><label class="label">Sub-Nama</label><input class="input" id="mBrandSuffix" value="' + esc(state.brandSuffix) + '" /></div></div>' +
+      '<button type="button" class="btn btn-primary btn-block" id="mSaveBrand" style="margin-bottom:10px;">Simpan Nama</button>' +
+      '<button type="button" class="btn btn-block" id="mExportData" style="margin-bottom:8px;">Salin Backup JSON</button>' +
+      '<div class="field"><textarea class="textarea" rows="3" id="mJsonBox" placeholder="Tempel teks backup JSON di sini untuk memulihkan..."></textarea></div>' +
+      '<button type="button" class="btn btn-block" id="mImportData" style="margin-bottom:10px;">Pulihkan Backup JSON</button>' +
+      '<button type="button" class="btn btn-red btn-block" id="mClearAll">Kosongkan Semua Data</button>',
+      function () {
+        document.getElementById('mSaveBrand').onclick = function () {
+          state.brandName = document.getElementById('mBrandName').value.trim() || 'LifeOS';
+          state.brandSuffix = document.getElementById('mBrandSuffix').value.trim();
+          saveData(); closeModal(); render(); showToast('Nama diperbarui!');
+        };
+        document.getElementById('mExportData').onclick = function () {
+          var box = document.getElementById('mJsonBox');
+          box.value = JSON.stringify(state);
+          box.select();
+          showToast('Teks backup siap disalin!');
+        };
+        document.getElementById('mImportData').onclick = function () {
+          try {
+            var txt = document.getElementById('mJsonBox').value.trim();
+            if (!txt) return;
+            var obj = JSON.parse(txt);
+            state = emptyState();
+            for (var k in obj) { if (obj.hasOwnProperty(k)) state[k] = obj[k]; }
+            saveData(); closeModal(); render(); showToast('Backup berhasil dipulihkan!');
+          } catch (e) {
+            showToast('Format JSON tidak valid');
+          }
+        };
+        document.getElementById('mClearAll').onclick = function () {
+          state = emptyState();
+          saveData(); closeModal(); render(); showToast('Semua data dikosongkan');
+        };
+      });
+  }
+
+  /* ==================== GLOBAL BINDINGS ==================== */
+  document.getElementById('btnTheme').onclick = function () {
+    state.theme = state.theme === 'dark' ? 'light' : 'dark';
+    saveData(); render();
+  };
+  document.getElementById('btnGuide').onclick = openGuideModal;
+  document.getElementById('btnSettings').onclick = openSettingsModal;
+  document.getElementById('logoBtn').onclick = openSettingsModal;
+  document.getElementById('btnFab').onclick = openAddModal;
+
+  var navBtns = document.getElementById('navBar').getElementsByTagName('button');
+  for (var n = 0; n < navBtns.length; n++) {
+    navBtns[n].onclick = function () {
+      activeTab = this.getAttribute('data-tab');
+      render();
+      window.scrollTo(0, 0);
+    };
+  }
+
+  render();
+})();
+</script>
+</body>
+</html>
