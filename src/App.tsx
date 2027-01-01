@@ -1031,9 +1031,14 @@ export default function App() {
   };
 
   const handleExportCSV = async () => {
+    const csvCell = (val: unknown): string => {
+      const s = String(val ?? '');
+      const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
     const header = 'Tanggal,Tipe,Kategori,Judul,Nominal\n';
     const rows = store.transactions
-      .map((t) => `${t.date},${t.type},${t.category},"${t.title.replace(/"/g, '""')}",${t.amount}`)
+      .map((t) => [csvCell(t.date), csvCell(t.type), csvCell(t.category), csvCell(t.title), csvCell(t.amount)].join(','))
       .join('\n');
     const res = await exportFileSmart(
       header + rows,
@@ -1225,8 +1230,46 @@ export default function App() {
         {/* Main Content */}
         <main className="flex-1 px-4 pt-4 pb-28 space-y-4 overflow-x-hidden">
           {/* ================= TAB 1: HARI INI ================= */}
-          {activeTab === 'today' && (
-            <>
+          {activeTab === 'today' && (() => {
+            const hr = new Date().getHours();
+            const greeting = hr < 11 ? 'Selamat pagi' : hr < 15 ? 'Semangat siang' : hr < 18 ? 'Santai sore' : 'Fokus malam';
+            const habitsDoneToday = store.habits.filter((h) => h.lastDoneDate === todayISO).length;
+            const habitPct = store.habits.length > 0 ? Math.round((habitsDoneToday / store.habits.length) * 100) : 0;
+            const lastMood = store.ratings.length > 0 ? store.ratings[0].mood : '—';
+            const lastScore = store.ratings.length > 0 ? store.ratings[0].score : 0;
+            const activeSignals = (store.tasks.length > 0 ? 1 : 0) + (store.habits.length > 0 ? 1 : 0) + (store.ratings.length > 0 ? 1 : 0);
+            const momentumScore = activeSignals === 0 ? 0 : Math.round(
+              ((store.tasks.length > 0 ? donePct : 0) * 0.5) +
+              ((store.habits.length > 0 ? habitPct : 0) * 0.3) +
+              ((lastScore > 0 ? lastScore * 10 : 0) * 0.2)
+            );
+            const prioLeft = store.tasks.filter((t) => !t.done && t.priority === 'Tinggi').length;
+            const budUsedPct = store.monthlyBudget > 0 ? Math.round((store.transactions.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0) / store.monthlyBudget) * 100) : 0;
+            const insightText =
+              store.tasks.length === 0 && store.habits.length === 0
+                ? 'Mulai pelan dari 1 tugas kecil atau 1 habit hari ini biar momentum cepat jalan.'
+                : prioLeft > 0
+                ? `Ada ${prioLeft} tugas prioritas Tinggi menunggu — coba selesaikan 1 dulu pakai timer Fokus.`
+                : budUsedPct >= 85
+                ? `Pengeluaranmu sudah ${budUsedPct}% dari budget bulan ini. Jaga ritme belanja dulu ya.`
+                : donePct === 100 && store.tasks.length > 0
+                ? 'Semua tugas selesai! Saatnya istirahat santai atau catat rating harianmu.'
+                : habitsDoneToday < store.habits.length
+                ? `Masih ada ${store.habits.length - habitsDoneToday} habit harian lagi untuk jaga streak kamu tetap menyala.`
+                : 'Ritme produktifmu stabil hari ini. Pertahankan fokus pelan tapi konsisten!';
+            return (
+            <div className="space-y-4 lifeos-enter">
+              <div className="flex items-center justify-between px-1">
+                <div>
+                  <p className={`text-xs font-medium ${mutedCls}`}>{greeting} 👋</p>
+                  <p className="text-sm font-extrabold tracking-tight">Ringkasan Fokus Hari Ini</p>
+                </div>
+                <span className={`text-[11px] font-bold px-2.5 py-1 rounded-full tabular-nums ${
+                  dark ? 'bg-white/10 text-cyan-300' : 'bg-sky-50 text-sky-700 border border-sky-200/70'
+                }`}>
+                  Momentum {momentumScore}/100
+                </span>
+              </div>
               <section className={`rounded-3xl p-5 text-white bg-gradient-to-br ${accentTheme.grad} shadow-xl`}>
                 <div className="flex items-start justify-between">
                   <div>
@@ -1251,6 +1294,27 @@ export default function App() {
                   <div className="h-full rounded-full bg-white transition-all duration-300" style={{ width: `${donePct}%` }} />
                 </div>
               </section>
+
+              {/* Bento Quick Pulse & Smart Insight */}
+              <div className="grid grid-cols-3 gap-2.5">
+                <div className={`rounded-2xl p-3 border lifeos-bento-card ${cardCls}`}>
+                  <p className={`text-[10px] font-semibold ${mutedCls}`}>Momentum</p>
+                  <p className="text-lg font-extrabold tabular-nums tracking-tight mt-0.5">{momentumScore}<span className={`text-[10px] font-bold ${mutedCls}`}>/100</span></p>
+                </div>
+                <div className={`rounded-2xl p-3 border lifeos-bento-card ${cardCls}`}>
+                  <p className={`text-[10px] font-semibold ${mutedCls}`}>Habit Hari Ini</p>
+                  <p className="text-lg font-extrabold tabular-nums tracking-tight mt-0.5">{habitsDoneToday}<span className={`text-[10px] font-bold ${mutedCls}`}>/{store.habits.length}</span></p>
+                </div>
+                <div className={`rounded-2xl p-3 border lifeos-bento-card ${cardCls}`}>
+                  <p className={`text-[10px] font-semibold ${mutedCls}`}>Mood Terakhir</p>
+                  <p className="text-xs font-extrabold truncate mt-1.5">{lastMood}</p>
+                </div>
+              </div>
+              <div className={`rounded-2xl px-3.5 py-2.5 border text-xs leading-relaxed lifeos-bento-card ${
+                dark ? 'bg-indigo-500/10 border-indigo-400/20 text-indigo-100' : 'bg-indigo-50/80 border-indigo-200/80 text-indigo-900'
+              }`}>
+                <span className="font-bold">Insight hari ini: </span>{insightText}
+              </div>
 
               {/* Collapsible Custom Deep Focus Timer */}
               {showTimer && (
@@ -1482,8 +1546,9 @@ export default function App() {
                   ))
                 )}
               </section>
-            </>
-          )}
+            </div>
+            );
+          })()}
 
           {/* ================= TAB 2: KEUANGAN ================= */}
           {activeTab === 'finance' && (

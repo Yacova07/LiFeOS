@@ -440,6 +440,11 @@
     background: linear-gradient(to right, #38bdf8, #6366f1);
   }
 </style>
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+<link rel="apple-touch-icon" sizes="152x152" href="/apple-touch-icon.png" />
+<link rel="apple-touch-icon" sizes="120x120" href="/apple-touch-icon.png" />
+<link rel="apple-touch-icon-precomposed" href="/apple-touch-icon.png" />
+<link rel="icon" type="image/png" href="/apple-touch-icon.png" />
 </head>
 <body>
 <div class="app-shell">
@@ -765,7 +770,29 @@
     for (i = 0; i < total; i++) { if (state.tasks[i].done) done++; }
     var pct = total > 0 ? Math.round((done / total) * 100) : 0;
 
-    var h = '<div class="hero-card" style="background:linear-gradient(135deg,' + ac.hex + ',' + ac.end + ');">' +
+    var hr = new Date().getHours();
+    var greet = hr < 11 ? 'Selamat pagi' : (hr < 15 ? 'Semangat siang' : (hr < 18 ? 'Santai sore' : 'Fokus malam'));
+    var todayIso = getTodayISO();
+    var hbDoneCnt = 0, prioLeft = 0;
+    for (i = 0; i < state.habits.length; i++) { if (state.habits[i].lastDoneDate === todayIso) hbDoneCnt++; }
+    for (i = 0; i < state.tasks.length; i++) { if (!state.tasks[i].done && state.tasks[i].priority === 'Tinggi') prioLeft++; }
+    var hbPct = state.habits.length > 0 ? Math.round((hbDoneCnt / state.habits.length) * 100) : 0;
+    var lastScore = state.ratings.length > 0 ? (Number(state.ratings[0].score) || 0) : 0;
+    var lastMood = state.ratings.length > 0 ? esc(state.ratings[0].mood || '—') : '—';
+    var hasSig = (state.tasks.length > 0 || state.habits.length > 0 || state.ratings.length > 0);
+    var momScore = hasSig ? Math.round(((state.tasks.length > 0 ? pct : 0) * 0.5) + (hbPct * 0.3) + (lastScore * 10 * 0.2)) : 0;
+    var insight = (!hasSig)
+      ? 'Mulai pelan dari 1 tugas kecil atau 1 habit hari ini biar momentum cepat jalan.'
+      : (prioLeft > 0
+        ? 'Ada ' + prioLeft + ' tugas prioritas Tinggi menunggu — selesaikan 1 dulu pakai timer Fokus.'
+        : (pct === 100 && state.tasks.length > 0
+          ? 'Semua tugas selesai! Saatnya istirahat santai atau catat rating harianmu.'
+          : 'Ritme produktifmu stabil hari ini. Pertahankan fokus pelan tapi konsisten!'));
+
+    var h = '<div class="row" style="margin:0 2px 8px;">' +
+      '<div class="col-left"><div class="tiny">' + greet + ' 👋</div><div style="font-size:14px;font-weight:800;">Ringkasan Fokus Hari Ini</div></div>' +
+      '<div class="col-right"><span class="badge">Momentum ' + momScore + '/100</span></div></div>' +
+      '<div class="hero-card" style="background:linear-gradient(135deg,' + ac.hex + ',' + ac.end + ');">' +
       '<div class="row">' +
       '<div class="col-left"><div style="font-size:12px;opacity:0.85;">Progress Harian</div>' +
       '<div class="big-num">' + pct + '% Selesai</div>' +
@@ -774,6 +801,12 @@
       '</div>' +
       '<div class="progress-track"><div class="progress-fill" style="width:' + pct + '%;"></div></div>' +
       '</div>';
+    h += '<div class="grid-3" style="margin-bottom:10px;">' +
+      '<div class="cell"><div class="stat-box" style="margin:0;"><div class="tiny">Momentum</div><div class="stat-val">' + momScore + '/100</div></div></div>' +
+      '<div class="cell"><div class="stat-box" style="margin:0;"><div class="tiny">Habit</div><div class="stat-val green">' + hbDoneCnt + '/' + state.habits.length + '</div></div></div>' +
+      '<div class="cell"><div class="stat-box" style="margin:0;"><div class="tiny">Mood</div><div class="stat-val" style="font-size:13px;">' + lastMood + '</div></div></div>' +
+      '</div>' +
+      '<div class="card" style="padding:10px 12px;font-size:12px;"><strong>Insight hari ini:</strong> ' + insight + '</div>';
 
     if (showTimer) {
       var mm = pad2(Math.floor(timerLeft / 60));
@@ -836,7 +869,7 @@
     }
     h += '</div>';
 
-    var tCats = ['Semua', 'Belajar', 'Kerja', 'Pribadi', 'Kesehatan', 'Keuangan', 'Project'];
+    var tCats = ['Semua', 'Belajar', 'Kerja', 'Pribadi', 'Kesehatan', 'Project'];
     h += '<div style="margin-bottom:8px;">';
     for (i = 0; i < tCats.length; i++) {
       h += '<button type="button" class="pill' + (taskCat === tCats[i] ? ' active' : '') + '" data-tcat="' + tCats[i] + '">' + tCats[i] + '</button>';
@@ -1634,7 +1667,7 @@
   function openTaskModal(existing) {
     var isEdit = !!existing;
     var t = existing || { title: '', category: 'Belajar', priority: 'Tinggi', date: getTodayISO(), time: '09:00', note: '' };
-    var cats = ['Belajar', 'Kerja', 'Pribadi', 'Kesehatan', 'Keuangan', 'Project'];
+    var cats = ['Belajar', 'Kerja', 'Pribadi', 'Kesehatan', 'Project'];
     var catOpts = '';
     for (var i = 0; i < cats.length; i++) catOpts += selOpt(cats[i], t.category);
 
@@ -1978,11 +2011,39 @@
             var txt = document.getElementById('mJsonBox').value.trim();
             if (!txt) return;
             var obj = JSON.parse(txt);
-            state = emptyState();
-            for (var k in obj) { if (obj.hasOwnProperty(k)) state[k] = obj[k]; }
-            if (!state.habits) state.habits = [];
-            if (!state.milestones) state.milestones = [];
-            if (!state.accent || !ACCENTS[state.accent]) state.accent = 'ocean';
+            if (!obj || typeof obj !== 'object' || Object.prototype.toString.call(obj) === '[object Array]') {
+              showToast('Backup harus berupa objek JSON'); return;
+            }
+            var next = emptyState();
+            var isArr = function (v) { return Object.prototype.toString.call(v) === '[object Array]'; };
+            if (obj.theme === 'light' || obj.theme === 'dark') next.theme = obj.theme;
+            if (typeof obj.accent === 'string' && ACCENTS[obj.accent]) next.accent = obj.accent;
+            if (typeof obj.brandName === 'string' && obj.brandName.trim()) next.brandName = obj.brandName.trim();
+            if (typeof obj.brandSuffix === 'string') next.brandSuffix = obj.brandSuffix.trim();
+            if (typeof obj.monthlyBudget === 'number' && isFinite(obj.monthlyBudget) && obj.monthlyBudget >= 0) next.monthlyBudget = obj.monthlyBudget;
+            if (obj.savingGoal && typeof obj.savingGoal === 'object' && !isArr(obj.savingGoal)) {
+              next.savingGoal = {
+                title: typeof obj.savingGoal.title === 'string' ? obj.savingGoal.title : 'Target Tabungan',
+                target: (typeof obj.savingGoal.target === 'number' && isFinite(obj.savingGoal.target) && obj.savingGoal.target >= 0) ? obj.savingGoal.target : 0,
+                current: (typeof obj.savingGoal.current === 'number' && isFinite(obj.savingGoal.current) && obj.savingGoal.current >= 0) ? obj.savingGoal.current : 0,
+                quickStep: (typeof obj.savingGoal.quickStep === 'number' && isFinite(obj.savingGoal.quickStep) && obj.savingGoal.quickStep >= 1000) ? obj.savingGoal.quickStep : 25000
+              };
+            }
+            var arrKeys = ['habits', 'tasks', 'transactions', 'notes', 'ratings', 'projects', 'milestones'];
+            for (var ai = 0; ai < arrKeys.length; ai++) {
+              var ak = arrKeys[ai];
+              if (isArr(obj[ak])) next[ak] = obj[ak];
+            }
+            if (obj.yearlyNotes && typeof obj.yearlyNotes === 'object' && !isArr(obj.yearlyNotes)) {
+              var cleanYn = {};
+              for (var yk in obj.yearlyNotes) {
+                if (Object.prototype.hasOwnProperty.call(obj.yearlyNotes, yk) && yk !== '__proto__' && yk !== 'constructor' && yk !== 'prototype') {
+                  if (typeof obj.yearlyNotes[yk] === 'string') cleanYn[yk] = obj.yearlyNotes[yk];
+                }
+              }
+              next.yearlyNotes = cleanYn;
+            }
+            state = next;
             saveData(); closeModal(); render(); showToast('Backup berhasil dipulihkan!');
           } catch (e) {
             showToast('Format JSON tidak valid');

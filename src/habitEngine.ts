@@ -1,8 +1,8 @@
 /** Pure habit calculations. Dates use local calendar days in YYYY-MM-DD format. */
 export function calculateCurrentStreak(completedDates: string[], today: string): number {
+  if (!isValidISODate(today)) return 0;
   const completed = new Set(completedDates.filter(isValidISODate));
   const cursor = new Date(`${today}T12:00:00`);
-  if (!isValidISODate(today)) return 0;
 
   // A streak remains active if the latest completion was today or yesterday.
   if (!completed.has(today)) cursor.setDate(cursor.getDate() - 1);

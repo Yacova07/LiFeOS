@@ -10,6 +10,8 @@
   -moz-osx-font-smoothing: grayscale;
   font-optical-sizing: auto;
   --lifeos-accent: 129 140 248;
+  --lifeos-surface-dark: #0b0d14;
+  --lifeos-surface-light: #f4f6fb;
 }
 
 @layer base {
@@ -20,15 +22,21 @@
     min-height: 100vh;
     font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     -webkit-tap-highlight-color: transparent;
-    background: #09090b;
+    background: var(--lifeos-surface-dark);
   }
   button, input, textarea, select { font: inherit; }
-  button { touch-action: manipulation; }
+  button {
+    touch-action: manipulation;
+    transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease, background-color 180ms ease;
+  }
+  button:active:not(:disabled) {
+    transform: scale(0.97);
+  }
   ::selection { background: rgb(var(--lifeos-accent) / .28); }
   :focus-visible { outline: 2px solid rgb(var(--lifeos-accent)); outline-offset: 3px; }
 }
 
-/* Premium foundation: subtle depth, calmer surfaces, and accessible motion. */
+/* Calm Energy ambient background — soft on the eyes day & night */
 #root { min-height: 100vh; isolation: isolate; }
 body::before {
   content: "";
@@ -37,14 +45,41 @@ body::before {
   z-index: -1;
   pointer-events: none;
   background:
-    radial-gradient(ellipse at 12% 0%, rgb(99 102 241 / .11), transparent 34rem),
-    radial-gradient(ellipse at 92% 18%, rgb(14 165 233 / .07), transparent 30rem),
-    #09090b;
+    radial-gradient(ellipse at 14% -4%, rgb(56 189 248 / .12), transparent 36rem),
+    radial-gradient(ellipse at 88% 14%, rgb(99 102 241 / .10), transparent 32rem),
+    radial-gradient(ellipse at 50% 108%, rgb(16 185 129 / .07), transparent 34rem),
+    var(--lifeos-surface-dark);
 }
 
-* { scrollbar-width: thin; scrollbar-color: rgb(148 163 184 / .28) transparent; }
-*::-webkit-scrollbar { width: 7px; height: 7px; }
-*::-webkit-scrollbar-thumb { background: rgb(148 163 184 / .28); border-radius: 999px; }
+/* Tactile Bento & Tab Entrance Motion */
+@keyframes lifeosFadeSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.lifeos-enter {
+  animation: lifeosFadeSlideUp 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.lifeos-bento-card {
+  box-shadow: 0 1px 0 0 rgb(255 255 255 / 0.05) inset, 0 8px 24px -16px rgb(0 0 0 / 0.5);
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms ease;
+}
+
+.lifeos-bento-card:hover {
+  transform: translateY(-1px);
+}
+
+/* Quiet scrollbars */
+* { scrollbar-width: thin; scrollbar-color: rgb(148 163 184 / .24) transparent; }
+*::-webkit-scrollbar { width: 6px; height: 6px; }
+*::-webkit-scrollbar-thumb { background: rgb(148 163 184 / .24); border-radius: 999px; }
 *::-webkit-scrollbar-track { background: transparent; }
 
 @media (prefers-reduced-motion: reduce) {
@@ -56,15 +91,19 @@ body::before {
   }
 }
 
-/* User-customizable appearance preferences. */
+/* User-customizable appearance preferences */
 :root[data-theme="light"] body {
-  background: #f1f5f9;
+  background: var(--lifeos-surface-light);
 }
 :root[data-theme="light"] body::before {
   background:
-    radial-gradient(ellipse at 12% 0%, rgb(99 102 241 / .08), transparent 34rem),
-    radial-gradient(ellipse at 92% 18%, rgb(14 165 233 / .05), transparent 30rem),
-    #f1f5f9;
+    radial-gradient(ellipse at 14% -4%, rgb(14 165 233 / .10), transparent 36rem),
+    radial-gradient(ellipse at 88% 14%, rgb(99 102 241 / .08), transparent 32rem),
+    radial-gradient(ellipse at 50% 108%, rgb(16 185 129 / .07), transparent 34rem),
+    var(--lifeos-surface-light);
+}
+:root[data-theme="light"] .lifeos-bento-card {
+  box-shadow: 0 1px 0 0 rgb(255 255 255 / 0.85) inset, 0 8px 22px -16px rgb(15 23 42 / 0.14);
 }
 :root[data-corners="soft"] .rounded-3xl { border-radius: 1rem; }
 :root[data-corners="rounded"] .rounded-3xl { border-radius: 1.5rem; }

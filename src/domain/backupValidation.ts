@@ -68,8 +68,16 @@ export function validateLifeOSBackup(input: unknown): BackupValidationResult {
       (typeof input.monthlyBudget !== 'number' || !Number.isFinite(input.monthlyBudget) || input.monthlyBudget < 0)) {
     return { ok: false, reason: 'Nilai monthlyBudget tidak valid.' };
   }
-  if (input.yearlyNotes !== undefined && !isRecord(input.yearlyNotes)) {
-    return { ok: false, reason: 'yearlyNotes harus berupa objek.' };
+  if (input.yearlyNotes !== undefined) {
+    if (!isRecord(input.yearlyNotes)) {
+      return { ok: false, reason: 'yearlyNotes harus berupa objek.' };
+    }
+    const blockedKeys = ['__proto__', 'constructor', 'prototype'];
+    for (const k of Object.keys(input.yearlyNotes)) {
+      if (blockedKeys.includes(k)) {
+        return { ok: false, reason: 'yearlyNotes mengandung kunci yang tidak aman.' };
+      }
+    }
   }
 
   // The required collections have been structurally validated above. Optional
