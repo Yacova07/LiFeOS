@@ -416,6 +416,29 @@
     -webkit-transition: width 0.2s ease-out;
     transition: width 0.2s ease-out;
   }
+
+  /* Fix modal overlay & missing layout classes */
+  .modal-backdrop {
+    position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 60;
+    background-color: rgba(0,0,0,0.72); padding: 20px 14px; overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .modal-hdr {
+    display: table; width: 100%; margin-bottom: 12px;
+    padding-bottom: 10px; border-bottom: 1px solid #27272a;
+  }
+  body.light .modal-hdr { border-bottom-color: #e2e8f0; }
+  .cat-bar-row { margin-bottom: 8px; }
+  .cat-bar-track {
+    width: 100%; height: 8px; border-radius: 99px; overflow: hidden;
+    background-color: #27272a; margin-top: 3px;
+  }
+  body.light .cat-bar-track { background-color: #e2e8f0; }
+  .cat-bar-fill {
+    height: 100%; border-radius: 99px;
+    background: -webkit-linear-gradient(left, #38bdf8, #6366f1);
+    background: linear-gradient(to right, #38bdf8, #6366f1);
+  }
 </style>
 </head>
 <body>
@@ -1579,7 +1602,14 @@
   }
 
   /* ==================== MODALS ==================== */
+  function clearSearchTimers() {
+    if (window._tSearchTmr) { clearTimeout(window._tSearchTmr); window._tSearchTmr = null; }
+    if (window._nSearchTmr) { clearTimeout(window._nSearchTmr); window._nSearchTmr = null; }
+    if (window._pSearchTmr) { clearTimeout(window._pSearchTmr); window._pSearchTmr = null; }
+  }
+
   function openModal(title, bodyHtml, onReady) {
+    clearSearchTimers();
     var host = document.getElementById('modalHost');
     host.className = 'modal-backdrop';
     host.innerHTML = '<div class="modal-box">' +
@@ -1938,7 +1968,9 @@
         document.getElementById('mExportData').onclick = function () {
           var box = document.getElementById('mJsonBox');
           box.value = JSON.stringify(state);
+          box.focus();
           box.select();
+          try { box.setSelectionRange(0, box.value.length); } catch (e) {}
           showToast('Teks backup siap disalin!');
         };
         document.getElementById('mImportData').onclick = function () {
@@ -1976,6 +2008,7 @@
   var navBtns = document.getElementById('navBar').getElementsByTagName('button');
   for (var n = 0; n < navBtns.length; n++) {
     navBtns[n].onclick = function () {
+      clearSearchTimers();
       activeTab = this.getAttribute('data-tab');
       render();
       window.scrollTo(0, 0);
